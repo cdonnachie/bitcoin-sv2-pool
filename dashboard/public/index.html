@@ -64,6 +64,21 @@
         <article class="metric"><span>Share difficulty</span><strong id="share-difficulty">--</strong><small>pool's current share target</small></article>
       </section>
 
+      <section class="panel" aria-labelledby="connect-heading">
+        <div class="section-heading">
+          <div><p class="eyebrow">MINERS</p><h2 id="connect-heading">Connect a Miner</h2></div>
+          <button type="button" id="copy-authority-key" hidden>Copy key</button>
+        </div>
+        <p class="auth-note">Point a Stratum V2 miner here and set its worker username to your own
+          payout address — any block it finds pays that address directly. The authority key is how
+          a miner verifies it is talking to this pool, and is safe to share.</p>
+        <dl class="network-grid connect-grid">
+          <div><dt>Host</dt><dd id="connect-host">--</dd></div>
+          <div><dt>Port</dt><dd id="connect-port">--</dd></div>
+          <div class="connect-key"><dt>Authority public key</dt><dd><code id="connect-key">--</code></dd></div>
+        </dl>
+      </section>
+
       <section class="panel" id="history-panel" aria-labelledby="history-heading">
         <div class="section-heading">
           <div><p class="eyebrow">HISTORY</p><h2 id="history-heading">Pool Hashrate by Worker</h2></div>

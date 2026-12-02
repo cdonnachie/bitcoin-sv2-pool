@@ -174,6 +174,32 @@ function renderReward(reward, price, chain) {
   text("reward-height", reward ? formatter.format(reward.height) : "--");
 }
 
+// Everything a miner has to be pointed at, on the page where someone setting one up will
+// look for it. The authority key is also on the Security page, but that is not where you
+// go to wire up a Bitaxe.
+function renderConnect(status) {
+  const key = status.authorityPublicKey;
+  const stratum = status.stratum || {};
+  // Falling back to the address this page was reached on is right whenever the dashboard
+  // and the pool share a host, which is every packaged setup.
+  text("connect-host", stratum.host || location.hostname || "--");
+  text("connect-port", stratum.port || "--");
+  text("connect-key", key || "Not generated yet");
+  const button = byId("copy-authority-key");
+  button.hidden = !key;
+  if (!key) return;
+  button.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(key);
+      button.textContent = "Copied";
+    } catch {
+      // Clipboard access needs a secure context; the key is on screen to copy by hand.
+      button.textContent = "Select it below";
+    }
+    setTimeout(() => { button.textContent = "Copy key"; }, 2000);
+  };
+}
+
 function renderTarget(mining, blockchain, channels, chain, totals) {
   const sessionBest = Math.max(0, ...channels.map((channel) => Number(channel.best_diff) || 0));
   // Lifetime best from the history database when available, else this pool run.
@@ -224,6 +250,7 @@ function render(status) {
   text("updated-at", `Updated ${new Date(updatedAt).toLocaleTimeString()}`);
   renderTarget(status.mining, blockchain, shares.channels || [], status.chain, shares.totals);
   renderReward(status.reward, status.price, status.chain);
+  renderConnect(status);
   const target = Number(status.mining?.next?.difficulty ?? status.mining?.difficulty) || 0;
   text("reward-odds", blockOdds(target, Number(pool.total_hashrate) || 0));
   renderShareEvents(shares);

@@ -402,6 +402,14 @@ async function status() {
   return {
     chain: networkName,
     authorityPublicKey,
+    // What a miner has to be pointed at. The host is only known when something tells the
+    // dashboard (on Umbrel, the device's own domain name); otherwise the page falls back
+    // to the address the browser already reached it on, which is right far more often
+    // than not. The port is the published one, which may differ from the container's.
+    stratum: {
+      host: process.env.DASHBOARD_STRATUM_HOST || null,
+      port: Number(process.env.DASHBOARD_STRATUM_PORT) || 3333,
+    },
     blockchain: blockchain.value || null,
     network: network.value || null,
     mining: mining.value || null,

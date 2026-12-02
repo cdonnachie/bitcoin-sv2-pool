@@ -121,6 +121,10 @@ it), port `3333`, the authority public key, and Extended Channels. Use your payo
 address as the username, optionally followed by a worker name:
 `bc1q….bitaxe-1`.
 
+The dashboard's **Connect a Miner** panel shows the host, the port and the authority
+public key together, with a button to copy the key. The key is also on the Security page,
+but that is not where you go to wire up a miner.
+
 #### Who gets paid
 
 Each miner's username decides the payout of the blocks it finds, so other people can

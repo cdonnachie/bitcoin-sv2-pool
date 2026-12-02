@@ -160,6 +160,12 @@ umbrelOS always does that for a declared variable. Nothing reads it there.
 
 Changing it needs a restart of the app, since `exports.sh` is sourced at start.
 
+The dashboard is told the resulting host and port through `DASHBOARD_STRATUM_HOST`
+(`${DEVICE_DOMAIN_NAME}`, so `umbrel.local` rather than the container name) and
+`DASHBOARD_STRATUM_PORT`, and shows them on its "Connect a Miner" panel beside the
+authority public key. The port passed there is the **published** one, which is the one a
+miner dials and may differ from the 3333 the container listens on.
+
 ## Why it uses the Bitcoin Node app
 
 The Bitcoin Node app can expose Bitcoin Core's mining IPC socket, and since umbrelOS

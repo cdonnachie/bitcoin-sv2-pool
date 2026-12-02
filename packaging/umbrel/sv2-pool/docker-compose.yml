@@ -157,6 +157,11 @@ services:
       # Reached over RPC with an explicit user and password, so the dashboard needs no
       # mount of the node's data directory at all -- it never reads the cookie file.
       DASHBOARD_NETWORK: ${APP_BITCOIN_NETWORK}
+      # Shown on the dashboard's "Connect a Miner" panel, with the authority public key.
+      # The port is the published one from exports.sh, which is what miners dial, and can
+      # differ from the 3333 the container listens on.
+      DASHBOARD_STRATUM_HOST: ${DEVICE_DOMAIN_NAME}
+      DASHBOARD_STRATUM_PORT: ${APP_SV2_POOL_STRATUM_PORT:-3333}
       DASHBOARD_POOL_LOG: /var/log/pool/pool.log
       DASHBOARD_POOL_KEY_FILE: /run/pool-keys/pool.env
       DASHBOARD_FIAT: USD
