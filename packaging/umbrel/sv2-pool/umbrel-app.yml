@@ -20,6 +20,10 @@ description: >-
   per-worker hashrate, every share and its difficulty, and lifetime history.
 
 
+  After installing, set your payout address under App settings, Advanced,
+  Environment variables. The pool will not start until you do.
+
+
   This app runs its own pruned Bitcoin Core so it works on its own, without
   changing settings in the Bitcoin Node app. Allow about 35 GB of free disk
   space: roughly 21 GB of pruned blocks, the chainstate, and the container
@@ -30,6 +34,12 @@ dependencies: []
 repo: https://github.com/cdonnachie/bitcoin-sv2-pool
 support: https://github.com/cdonnachie/bitcoin-sv2-pool/issues
 port: 8080
+# umbreld falls back to getumbrel.github.io/umbrel-apps-gallery/<id>/icon.svg,
+# which does not exist for a community store ('TODO: make this work for custom
+# repos' in app-repository.ts), so the icon has to be an absolute URL. It is
+# served from GitHub Pages because raw.githubusercontent.com returns every file
+# as text/plain with nosniff, which no browser will render as an image.
+icon: https://cdonnachie.github.io/sv2-app-store/sv2-pool/icon.svg
 # Shown next to the Install button. ~21 GB of pruned blocks (-prune=20000 MiB),
 # plus the chainstate and ~1 GB of container images. Without this the button
 # shows no size at all, and the first sign of too little disk is a failed pull.

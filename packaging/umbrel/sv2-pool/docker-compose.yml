@@ -1,8 +1,9 @@
 # ---------------------------------------------------------------------------------------
 # BEFORE YOU START THIS APP, set the payout address.
 #
-# Open the app's settings in umbrelOS and set POOL_PAYOUT_ADDRESS. The value saved there
-# overrides the placeholder below, so this file does not need editing.
+# In umbrelOS, open App settings > Advanced > Environment variables and set
+# POOL_PAYOUT_ADDRESS. The value saved there overrides the placeholder below, so this
+# file does not need editing. There is no prompt for it during install.
 #
 # It is the address that receives a block found by a miner whose username does not carry
 # a valid address of its own. Leave the placeholder in place and the pool refuses to
@@ -93,7 +94,7 @@ services:
         set -e
         case "$$POOL_PAYOUT_ADDRESS" in
           ""|replace-with-your-bitcoin-address)
-            echo "Set POOL_PAYOUT_ADDRESS in this app's settings in umbrelOS, then restart it." >&2
+            echo "Set POOL_PAYOUT_ADDRESS under App settings > Advanced > Environment variables, then restart this app." >&2
             echo "(On older umbrelOS, edit ~/umbrel/app-data/sv2-pool/docker-compose.yml instead.)" >&2
             exit 1 ;;
         esac
