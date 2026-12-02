@@ -227,6 +227,9 @@ function render(status) {
   const pool = status.pool || { total_clients: 0, total_channels: 0, total_hashrate: 0, uptime_secs: 0 };
   const shares = status.shares || { accepted: 0, rejected: 0, events: [] };
   const { bitaxes, updatedAt } = status;
+  // Drives the chain-coloured accent in styles.css. Left unset until the chain is known,
+  // so a dashboard never wears mainnet's orange before it has confirmed it is on mainnet.
+  if (status.chain) document.documentElement.dataset.chain = status.chain;
   if (status.chain && status.chain !== "mainnet") {
     const chain = status.chain.toUpperCase();
     text("chain-label", `PRIVATE STRATUM V2 POOL · ${chain}`);

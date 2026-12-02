@@ -101,7 +101,9 @@ byId("sign-out-all").addEventListener("click", async () => {
 async function loadPoolKey() {
   const response = await fetch("/api/status", { headers: { Accept: "application/json" } });
   if (!response.ok) return;
-  const { authorityPublicKey } = await response.json();
+  const { authorityPublicKey, chain } = await response.json();
+  // Same chain-coloured accent as the main dashboard; see styles.css.
+  if (chain) document.documentElement.dataset.chain = chain;
   if (!authorityPublicKey) return;
   document.getElementById("pool-key-value").textContent = authorityPublicKey;
   document.getElementById("pool-key-panel").hidden = false;

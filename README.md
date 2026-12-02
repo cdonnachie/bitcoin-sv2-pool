@@ -125,6 +125,23 @@ The dashboard's **Connect a Miner** panel shows the host, the port and the autho
 public key together, with a button to copy the key. The key is also on the Security page,
 but that is not where you go to wire up a miner.
 
+#### Knowing which chain you are on
+
+The dashboard's accent colour follows the chain, so a testnet console cannot be mistaken
+for a mainnet one at a glance — which matters, because a payout address that does not
+match the chain is not a recoverable mistake. The hues follow mempool.space's own network
+colours, lifted to accent strength since theirs are badge backgrounds:
+
+| Chain | Accent |
+| --- | --- |
+| mainnet | Bitcoin orange `#f7931a` |
+| testnet, testnet4 | blue `#4d9ae8` |
+| signet | magenta `#c457ab` |
+| regtest | grey `#97a1b2` |
+
+Until the chain is known the accent is a neutral slate, so a dashboard never wears
+mainnet's orange before it has confirmed it is on mainnet.
+
 #### Who gets paid
 
 Each miner's username decides the payout of the blocks it finds, so other people can

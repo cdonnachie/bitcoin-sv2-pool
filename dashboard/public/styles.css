@@ -1,13 +1,27 @@
 :root {
-  --ink: #e7ede8;
-  --muted: #94a49b;
-  --ground: #101612;
-  --panel: #172019;
-  --line: #324037;
-  --signal: #a9d274;
-  --alert: #e57d5d;
-  --amber: #e0bd72;
+  /* Neutral slate chrome, so the only colour on the page is carrying information. */
+  --ink: #e6e9ef;
+  --muted: #818b9c;
+  --ground: #0b0e14;
+  --panel: #11161f;
+  --line: #1f2632;
+  --alert: #ff5a6e;
+  --amber: #e3b341;
+  /* --signal is both the interactive accent and the "this is working" colour, so tying
+     it to the chain tints the whole dashboard: a testnet console cannot be mistaken for
+     a mainnet one at a glance. Hues follow mempool.space's own network colours
+     (--testnet #1d486f, --signet #6f1d5d, --regtest #7d7d7d, mainnet Bitcoin orange),
+     lifted to accent strength because theirs are badge backgrounds, not text colours.
+     The default is deliberately neutral: until the chain is known, nothing claims to be
+     mainnet. */
+  --signal: #8d97a8;
+  --chart-grid: #1b2430;
 }
+
+:root[data-chain="mainnet"] { --signal: #f7931a; }
+:root[data-chain="testnet"], :root[data-chain="testnet4"] { --signal: #4d9ae8; }
+:root[data-chain="signet"] { --signal: #c457ab; }
+:root[data-chain="regtest"] { --signal: #97a1b2; }
 
 * { box-sizing: border-box; }
 body { margin: 0; color: var(--ink); background: var(--ground); font-family: "IBM Plex Mono", "Cascadia Mono", monospace; }
@@ -46,7 +60,7 @@ main { padding: 24px; }.sync-band { display: grid; grid-template-columns: 1fr au
 /* Charts: recessive hairline grid, 2px lines, surface gaps between stacked bands. */
 .chart { position: relative; margin-top: 18px; }
 .chart svg { display: block; width: 100%; height: auto; overflow: visible; }
-.chart-grid { stroke: #26332a; stroke-width: 1; }
+.chart-grid { stroke: var(--chart-grid); stroke-width: 1; }
 .chart-baseline { stroke: var(--line); stroke-width: 1; }
 .chart-axis { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
 .chart-area { opacity: .9; }
