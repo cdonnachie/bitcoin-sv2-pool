@@ -1,0 +1,120 @@
+manifestVersion: 1.1
+id: sv2-pool
+storage:
+  dataRoot: data
+environment:
+  - name: POOL_PAYOUT_ADDRESS
+    services:
+      - pool
+      - dashboard
+    note: >-
+      The address paid when a miner's username carries no valid address of its own. It must match the chain your Bitcoin Node app is running: bc1 on mainnet, tb1 on testnet4. A block found while this is wrong pays whoever controls that address and cannot be undone. The pool will not start until it is set.
+  - name: POOL_SIGNATURE
+    services:
+      - pool
+    default: "Solo"
+    note: >-
+      Text written into the coinbase of any block this pool finds, so your name is on it. Put just the name here: it appears on the chain as Sv2/your-name/, because the Stratum V2 library adds the Sv2 prefix itself. Keep it to 32 characters or fewer, or the pool will not start; the coinbase has only 100 bytes to share with the block height and the miner's own tag.
+
+  - name: DASHBOARD_FIAT
+    services:
+      - dashboard
+    default: USD
+    options:
+      - USD
+      - EUR
+      - GBP
+      - CAD
+      - CHF
+      - AUD
+      - JPY
+    note: >-
+      The currency the dashboard values the next block's reward in. It is only shown when your Bitcoin Node app is on mainnet, since test coins have no market value.
+  - name: POOL_STRATUM_PORT
+    services:
+      - pool
+    default: "3333"
+    note: >-
+      The port your miners connect to. Change it only if something else on your Umbrel already uses 3333, such as Bleskomat Server. Restart this app after changing it, and point your miners at the new port. Stratum V2 UI does not conflict: its miners connect on 34255.
+category: bitcoin
+name: Stratum V2 Solo Pool
+version: "2.2.0"
+tagline: Solo mine to your own address with a Stratum V2 pool
+description: >-
+  A solo mining pool for Stratum V2 miners such as the Bitaxe, built on the Bitcoin
+  Node app you already run.
+
+
+  Each miner is paid directly in the coinbase of any block it finds: the payout
+  address is part of the miner's username, so nothing is ever held on your behalf
+  and there is nothing to withdraw.
+
+
+  Includes a dashboard showing sync status, the next block's reward and odds,
+  per-worker hashrate, every share and its difficulty, and lifetime history.
+
+
+  Two things to set up. In the Bitcoin Node app, turn on Settings, Interfaces, IPC
+  Mining Interface - that is what lets this app request block templates from your
+  node, and it needs Bitcoin Core v30.2 or newer. Then, in this app, set your payout
+  address under App settings, Advanced, Environment variables.
+
+
+  The pool waits until your node is ready and says what it is waiting for in its
+  log, so you can set these in either order. It mines whichever chain your Bitcoin
+  Node app is set to, so your payout address has to match: bc1 on mainnet, tb1 on
+  testnet4.
+releaseNotes: ""
+
+developer: cdonnachie
+website: https://github.com/cdonnachie/bitcoin-sv2-pool
+dependencies:
+  - bitcoin
+repo: https://github.com/cdonnachie/bitcoin-sv2-pool
+support: https://github.com/cdonnachie/bitcoin-sv2-pool/issues
+
+port: 8080
+gallery: []
+path: ""
+
+defaultUsername: ""
+defaultPassword: ""
+
+widgets:
+  - id: "mining"
+    type: "four-stats"
+    refresh: "30s"
+    endpoint: "dashboard:8080/api/widget/mining"
+    link: ""
+    example:
+      type: "four-stats"
+      link: ""
+      items:
+        - title: "Hashrate"
+          text: "1.12 TH/s"
+          subtext: "pool total"
+        - title: "Workers"
+          text: "1"
+          subtext: "channel"
+        - title: "Shares"
+          text: "148"
+          subtext: "2 rejected"
+        - title: "Best share"
+          text: "41.2k"
+          subtext: "difficulty"
+  - id: "reward"
+    type: "text-with-progress"
+    refresh: "60s"
+    endpoint: "dashboard:8080/api/widget/reward"
+    link: ""
+    example:
+      type: "text-with-progress"
+      link: ""
+      title: "Next block - testnet4"
+      text: "50.0005 BTC"
+      subtext: "height 164429, 25 txs"
+      progressLabel: "Ready to mine"
+      progress: 1
+
+submitter: cdonnachie
+submission: ""

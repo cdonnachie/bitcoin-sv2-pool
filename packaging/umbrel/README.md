@@ -485,6 +485,16 @@ pull.
 `bitcoin-sv2-core` is still built and published for the standalone stack, but this app no
 longer references it.
 
+## Submitting to the official App Store
+
+[`packaging/umbrel-official`](../umbrel-official) holds the package for
+[getumbrel/umbrel-apps](https://github.com/getumbrel/umbrel-apps). It shares this
+package's `docker-compose.yml` and `exports.sh` byte for byte, enforced by CI, and
+differs only in manifest metadata: no `icon:` or `installSize:` (no app in the official
+store sets either), empty `releaseNotes:`, and the field order the official packaging
+skill prescribes. That directory's README covers the store's gates and the two points a
+reviewer is likely to raise.
+
 ## Start9
 
 Start9 packaging is not here. It needs an `s9pk` built with Start9's own SDK and a

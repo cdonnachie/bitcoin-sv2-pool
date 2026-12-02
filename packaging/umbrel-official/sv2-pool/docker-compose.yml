@@ -1,0 +1,247 @@
+# ---------------------------------------------------------------------------------------
+# BEFORE YOU START THIS APP, two things have to be set.
+#
+# 1. In the BITCOIN NODE app: Settings > Interfaces > IPC Mining Interface, switched on.
+#    That is what opens the socket this pool requests block templates from. It needs
+#    Bitcoin Core v30.2 or newer, selected on the Bitcoin Core Version tab of the same
+#    screen. Nothing here needs editing for it; this app waits until it is on and says so
+#    in its log, then starts by itself.
+#
+# 2. In THIS app: Settings > Advanced > Environment variables, set POOL_PAYOUT_ADDRESS.
+#    It is the address that receives a block found by a miner whose username does not
+#    carry a valid address of its own. Leave the placeholder in place and the pool refuses
+#    to start, rather than quietly mining to nobody. Each miner normally sets its own
+#    payout address as its username, so this is only the fallback.
+#
+# The chain is NOT set here. It follows whatever the Bitcoin Node app is running, so the
+# payout address has to match that: bc1 on mainnet, tb1 on testnet4.
+# ---------------------------------------------------------------------------------------
+
+x-payout: &payout
+  POOL_PAYOUT_ADDRESS: "replace-with-your-bitcoin-address"
+
+# Reaching the Bitcoin Node app's Core over RPC. Every value comes from that app's own
+# exports, so the chain, credentials and socket path cannot drift from what it is running.
+# Note it serves every chain on one RPC port rather than Core's per-chain defaults.
+x-bitcoin-rpc: &bitcoin-rpc
+  BITCOIN_RPC_HOST: ${APP_BITCOIN_NODE_IP}
+  BITCOIN_RPC_PORT: ${APP_BITCOIN_RPC_PORT}
+  BITCOIN_RPC_USER: ${APP_BITCOIN_RPC_USER}
+  BITCOIN_RPC_PASSWORD: ${APP_BITCOIN_RPC_PASS}
+
+services:
+  app_proxy:
+    environment:
+      APP_HOST: sv2-pool_dashboard_1
+      APP_PORT: 8080
+
+  # Generates the SV2 authority key pair on first start and keeps it afterwards. Miners
+  # are configured with the public key, which the dashboard shows under Settings.
+  keygen:
+    image: ghcr.io/cdonnachie/bitcoin-sv2-keygen:1.2.2@sha256:fe670438c55ece1e70f50d560609d8e87d0ef88369fe42365018acd66bbbc074
+    restart: "no"
+    entrypoint:
+      - sh
+      - -c
+      - |
+        set -e
+        # Up to 1.0.0 the dashboard bind-mounted pool.env as a FILE. Compose creates
+        # every container before starting any of them, so the dashboard's container was
+        # created first and Docker created the missing source as a DIRECTORY. The old
+        # test below then passed, because a directory has a non-zero size, and the keys
+        # were never generated. rmdir only ever removes an empty directory, so this
+        # repairs such an install and can never destroy a real key file.
+        if [ -d /keys/pool.env ]; then rmdir /keys/pool.env; fi
+        if [ ! -f /keys/pool.env ] || [ ! -s /keys/pool.env ]; then
+          sv2-keygen > /keys/pool.env
+          chmod 600 /keys/pool.env
+        fi
+    volumes:
+      - ${APP_DATA_DIR}/data/pool:/keys
+
+  # Checks the node this app depends on before the pool talks to it, and derives the IPC
+  # schema version from the running Bitcoin Core rather than pinning one here -- changing
+  # version in the Bitcoin Node app would otherwise break template requests silently.
+  # Everything it can object to is fixed in that app, so it waits and explains rather than
+  # failing: the pool starts on its own once the node is ready. See dashboard/preflight.js.
+  preflight:
+    image: ghcr.io/cdonnachie/bitcoin-sv2-dashboard:1.2.2@sha256:3f4c2fc657d0238cdb2afe7c0882e4544e757f4064e20addf1547dca11a43793
+    restart: "no"
+    entrypoint: ["node", "preflight.js"]
+    environment:
+      <<: *bitcoin-rpc
+      BITCOIN_NETWORK: ${APP_BITCOIN_NETWORK}
+      BITCOIN_IPC_ENABLED: ${APP_BITCOIN_IPC_ENABLED}
+      BITCOIN_IPC_SOCKET_RELATIVE_PATH: ${APP_BITCOIN_IPC_SOCKET_RELATIVE_PATH}
+    volumes:
+      # Read-only is enough to see whether Core has opened the socket.
+      - ${APP_BITCOIN_DATA_DIR}:/bitcoin:ro
+      - ${APP_DATA_DIR}/data/pool:/keys
+
+  pool:
+    image: stratumv2/pool_sv2@sha256:bd694b5f9263171b587e2598a85d3b3b2d7bb35b14d4353ba13ad003d4076332
+    restart: unless-stopped
+    depends_on:
+      keygen:
+        condition: service_completed_successfully
+      preflight:
+        condition: service_completed_successfully
+    environment:
+      <<: *payout
+      POOL__LISTEN_ADDRESS: 0.0.0.0:3333
+      POOL__CERT_VALIDITY_SEC: "3600"
+      POOL__SERVER_ID: "1"
+      # The coinbase tag, set in the app's settings. SRI wraps it as "Sv2/<this>//", so
+      # this is just the name and must not repeat "Sv2". The entrypoint checks its length.
+      POOL_SIGNATURE: Solo
+      POOL__SHARES_PER_MINUTE: "6.0"
+      POOL__SHARE_BATCH_SIZE: "10"
+      POOL__MONITORING_ADDRESS: 0.0.0.0:9090
+      POOL__TEMPLATE_PROVIDER_TYPE__BITCOINCOREIPC__DATA_DIR: /bitcoin
+      POOL__TEMPLATE_PROVIDER_TYPE__BITCOINCOREIPC__FEE_THRESHOLD: "100"
+      POOL__TEMPLATE_PROVIDER_TYPE__BITCOINCOREIPC__MIN_INTERVAL: "5"
+    entrypoint:
+      - sh
+      - -c
+      - |
+        set -e
+        case "$$POOL_PAYOUT_ADDRESS" in
+          ""|replace-with-your-bitcoin-address)
+            echo "Set POOL_PAYOUT_ADDRESS under App settings > Advanced > Environment variables, then restart this app." >&2
+            echo "It must match the chain your Bitcoin Node app is running: bc1 on mainnet, tb1 on testnet4." >&2
+            exit 1 ;;
+        esac
+        # The authority key pair is read at start rather than through env_file, which
+        # would be evaluated before keygen has had a chance to create it.
+        . /keys/pool.env
+        export POOL__AUTHORITY_PUBLIC_KEY POOL__AUTHORITY_SECRET_KEY
+        # The chain and the IPC schema version, as preflight read them from the node
+        # itself. SRI derives the socket path from the network: /bitcoin/node.sock on
+        # mainnet, /bitcoin/testnet4/node.sock on testnet4, matching Core's own layout.
+        . /keys/ipc.env
+        export POOL__TEMPLATE_PROVIDER_TYPE__BITCOINCOREIPC__VERSION
+        export POOL__TEMPLATE_PROVIDER_TYPE__BITCOINCOREIPC__NETWORK
+        # The coinbase scriptSig is capped at 100 bytes by consensus, and SRI spends part of
+        # that budget on the template prefix, the "Sv2/<pool>/<miner>/" wrapper and the
+        # extranonce. Too long a tag is not refused at startup: it fails later, when a miner
+        # opens a channel and SRI returns ScriptSigSizeTooLarge, which looks like the miner
+        # being rejected for no reason. Refuse it here, while it is still obvious why.
+        signature="$${POOL_SIGNATURE:-Solo}"
+        # "Sv2/" is added by the library, so a value that already starts with it would
+        # reach the chain as Sv2/Sv2/name//. That is permanent once a block is found, and
+        # it is the obvious thing to type when someone is told the tag looks like
+        # "Sv2/name", so take it off and say so rather than writing it twice.
+        case "$$signature" in
+          Sv2/*|SV2/*|sv2/*)
+            echo "POOL_SIGNATURE starts with '$${signature%%/*}/', which Stratum V2 already adds. Using '$${signature#*/}'." >&2
+            signature="$${signature#*/}" ;;
+        esac
+        if [ "$${#signature}" -gt 32 ]; then
+          echo "POOL_SIGNATURE is $${#signature} characters; the limit is 32." >&2
+          echo "The coinbase scriptSig has only 100 bytes, shared with the block height, the Sv2 tag and the extranonce." >&2
+          echo "Shorten it under App settings > Advanced > Environment variables, then restart this app." >&2
+          exit 1
+        fi
+        # SRI already writes the tag as "Sv2/<signature>//", so the signature is the name on
+        # its own: "CraigD" appears in the coinbase as "Sv2/CraigD//".
+        export POOL__POOL_SIGNATURE="$$signature"
+        export POOL__COINBASE_REWARD_SCRIPT="addr($$POOL_PAYOUT_ADDRESS)"
+        mkdir -p /logs
+        exec /app/pool_sv2 --log-file /logs/pool.log
+    volumes:
+      # READ-WRITE, and deliberately so. Umbrel's Bitcoin Node app suggests consumers
+      # mount this read-only, but that is unsafe for a pool: on a found block SRI runs
+      # create_dir_all("<socket dir>/solutions") and aborts the submission if it fails, so
+      # a read-only mount drops the first block you ever find and nothing before that
+      # moment reveals it. A writable directory nested inside a read-only parent does not
+      # help -- Docker cannot create the mountpoint and the container will not start.
+      # SRI documents the same requirement: the application "writes a solutions/ directory
+      # next to the socket, so it needs write access to that directory anyway".
+      - ${APP_BITCOIN_DATA_DIR}:/bitcoin
+      - ${APP_DATA_DIR}/data/pool:/keys
+      - ${APP_DATA_DIR}/data/pool-logs:/logs
+    ports:
+      # The host port is the one miners connect to, and it is set in App settings as
+      # POOL_STRATUM_PORT. umbrelOS can only put a setting into a service's environment,
+      # never into `ports:`, so exports.sh reads the saved value and exports it for Compose
+      # to interpolate here. The container side stays 3333 whatever happens, so if that
+      # lookup ever falls back the two cannot end up disagreeing.
+      - "${APP_SV2_POOL_STRATUM_PORT:-3333}:3333"
+
+  # Scrapes the pool's own Prometheus endpoint so Grafana has something to query. Grafana
+  # cannot read a /metrics page itself -- its Prometheus data source talks to a Prometheus
+  # server's API -- and umbrelOS has no Prometheus app, so the pool ships its own.
+  #
+  # Nothing is published to the host. Every Umbrel app shares the external
+  # umbrel_main_network, so the Grafana app reaches this at
+  # http://sv2-pool_prometheus_1:9090 by name. See the packaging README.
+  prometheus:
+    image: prom/prometheus:v3.1.0@sha256:6559acbd5d770b15bb3c954629ce190ac3cbbdb2b7f1c30f0385c4e05104e218
+    restart: unless-stopped
+    # The image runs as nobody (65534), but umbreld pre-creates every bind source under the
+    # app's data root as root, so nobody cannot write its own database. Running as root is
+    # what the rest of this app already does; see "The bundled node could never write its
+    # own data directory" in the packaging README for the same bug found the hard way.
+    user: "0:0"
+    depends_on:
+      pool:
+        condition: service_started
+    # The config is written at start rather than shipped as a file, because a file bind
+    # mount here would be created as a directory by Docker if it were ever missing -- the
+    # same failure that broke the authority key pair in 1.0.0.
+    entrypoint:
+      - sh
+      - -c
+      - |
+        set -e
+        {
+          echo "global:"
+          echo "  scrape_interval: 15s"
+          echo "scrape_configs:"
+          echo "  - job_name: sv2-pool"
+          echo "    static_configs:"
+          echo "      - targets: ['pool:9090']"
+        } > /etc/prometheus/prometheus.yml
+        exec /bin/prometheus \
+          --config.file=/etc/prometheus/prometheus.yml \
+          --storage.tsdb.path=/prometheus \
+          --storage.tsdb.retention.time=90d \
+          --storage.tsdb.retention.size=512MB \
+          --web.listen-address=0.0.0.0:9090
+    volumes:
+      - ${APP_DATA_DIR}/data/prometheus:/prometheus
+
+  dashboard:
+    image: ghcr.io/cdonnachie/bitcoin-sv2-dashboard:1.2.2@sha256:3f4c2fc657d0238cdb2afe7c0882e4544e757f4064e20addf1547dca11a43793
+    restart: unless-stopped
+    depends_on:
+      # Wait for the key pair to exist before reading it. Note this is not what keeps
+      # pool.env a file: Compose creates all containers before starting any of them, so
+      # a file bind-mount here would already have been created as a directory by then,
+      # whatever depends_on says. The directory below is what makes that safe.
+      keygen:
+        condition: service_completed_successfully
+    environment:
+      <<: [*payout, *bitcoin-rpc]
+      # Reached over RPC with an explicit user and password, so the dashboard needs no
+      # mount of the node's data directory at all -- it never reads the cookie file.
+      DASHBOARD_NETWORK: ${APP_BITCOIN_NETWORK}
+      # Shown on the dashboard's "Connect a Miner" panel, with the authority public key.
+      # The port is the published one from exports.sh, which is what miners dial, and can
+      # differ from the 3333 the container listens on.
+      DASHBOARD_STRATUM_HOST: ${DEVICE_DOMAIN_NAME}
+      DASHBOARD_STRATUM_PORT: ${APP_SV2_POOL_STRATUM_PORT:-3333}
+      DASHBOARD_POOL_LOG: /var/log/pool/pool.log
+      DASHBOARD_POOL_KEY_FILE: /run/pool-keys/pool.env
+      DASHBOARD_FIAT: USD
+      # umbrelOS already puts the app behind its own sign-in, so the dashboard's own
+      # password is off by default here. Set this to "on" to require a second sign-in.
+      DASHBOARD_AUTH: "off"
+    volumes:
+      - ${APP_DATA_DIR}/data/dashboard:/var/lib/dashboard
+      - ${APP_DATA_DIR}/data/pool-logs:/var/log/pool
+      # The DIRECTORY, read-only, not the file inside it. Docker creates a missing bind
+      # source, and for a directory source that is exactly right, while a file source
+      # silently became an empty directory and broke the key pair. The dashboard reads
+      # only the public key line, and the file it reads is the same one either way.
+      - ${APP_DATA_DIR}/data/pool:/run/pool-keys:ro

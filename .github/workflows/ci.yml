@@ -64,6 +64,31 @@ jobs:
           docker compose -f compose.regtest.yaml --profile pool --profile dashboard config -q
           docker compose -f compose.testnet4.yaml --profile pool --profile dashboard config -q
           docker compose -f compose.yaml -f compose.external-node.yaml --profile pool --profile dashboard config -q
+      # The official App Store package differs from the community one only in manifest
+      # metadata (no icon, no installSize, empty releaseNotes). Its compose file and
+      # exports.sh are copies, so they must never drift.
+      - name: Official and community packages share the same compose and exports
+        run: |
+          for file in docker-compose.yml exports.sh; do
+            if ! diff -u "packaging/umbrel/sv2-pool/$file" "packaging/umbrel-official/sv2-pool/$file"; then
+              echo "packaging/umbrel-official/sv2-pool/$file has drifted from the community package" >&2
+              exit 1
+            fi
+          done
+          echo "compose and exports match"
+      # Fields the official App Store never uses: icons and gallery images are hosted in
+      # Umbrel's own assets repo, and no app in the store sets installSize.
+      - name: Official manifest omits community-only fields
+        run: |
+          for field in icon installSize; do
+            if grep -q "^${field}:" packaging/umbrel-official/sv2-pool/umbrel-app.yml; then
+              echo "official manifest must not set ${field}:" >&2
+              exit 1
+            fi
+          done
+          grep -q '^releaseNotes: ""' packaging/umbrel-official/sv2-pool/umbrel-app.yml \
+            || { echo 'official manifest needs releaseNotes: "" until it ships' >&2; exit 1; }
+          echo "official manifest fields are correct"
       - name: The external-node overlay must not start the bundled node
         run: |
           services=$(docker compose -f compose.yaml -f compose.external-node.yaml \
