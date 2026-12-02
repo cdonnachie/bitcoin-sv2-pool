@@ -148,6 +148,43 @@ jobs:
             require('./payout.js'); require('./pool-api.js'); require('./sharelog.js');
             console.log('all dashboard modules present');
           "
+      # umbreld runs ms() over the refresh field of the widget *response*, so a response
+      # without one makes every widget on the home screen render as empty dashes with
+      # nothing but an INTERNAL_SERVER_ERROR in umbrelOS's log. Boot the image and check
+      # the real responses: this is only visible end to end.
+      - name: Widget endpoints answer with a shape umbrelOS can render
+        run: |
+          docker run -d --name widget-check -p 18080:8080 \
+            -e DASHBOARD_AUTH=on -e DASHBOARD_NETWORK=mainnet \
+            -e BITCOIN_RPC_HOST=127.0.0.1 -e BITCOIN_RPC_PORT=1 \
+            -e BITCOIN_RPC_USER=u -e BITCOIN_RPC_PASSWORD=p \
+            sv2-dashboard:ci
+          for attempt in $(seq 1 20); do
+            curl -fsS http://127.0.0.1:18080/api/widget/mining >/dev/null 2>&1 && break
+            sleep 1
+          done
+          for widget in mining reward; do
+            body=$(curl -fsS "http://127.0.0.1:18080/api/widget/$widget")
+            echo "$widget: $body"
+            echo "$body" | node -e '
+              let s = "";
+              process.stdin.on("data", (d) => (s += d)).on("end", () => {
+                const w = JSON.parse(s);
+                if (!w.type) throw new Error("widget response has no type");
+                if (typeof w.refresh !== "string" || !w.refresh) {
+                  throw new Error("widget response needs a refresh string; umbreld calls ms() on it");
+                }
+                if (w.type === "four-stats" && w.items.length !== 4) {
+                  throw new Error("four-stats needs exactly four items, got " + w.items.length);
+                }
+              });
+            '
+          done
+          # Auth is on above, so this also proves the widgets sit outside the sign-in gate.
+          code=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:18080/api/status)
+          [ "$code" = "401" ] || { echo "/api/status should be gated, got $code" >&2; exit 1; }
+          docker rm -f widget-check >/dev/null
+          echo "widget responses are renderable and still unauthenticated"
       # The dashboard serves this as its own favicon, and the Umbrel store serves the same
       # file as the app icon. A missing one is only visible as a blank tab.
       - name: Dashboard image carries its icon

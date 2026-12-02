@@ -442,6 +442,10 @@ async function widgetMining() {
   const best = Math.max(0, ...(shares?.channels || []).map((channel) => Number(channel.best_diff) || 0));
   return {
     type: "four-stats",
+    // umbreld runs ms() over this field of the *response*, not the manifest's copy of it
+    // (widgets/routes.ts: `widgetData.refresh = ms(widgetData.refresh)`), so leaving it out
+    // makes every fetch throw ms(undefined) and the widget renders as empty dashes.
+    refresh: "30s",
     link: "",
     items: [
       { title: "Hashrate", text: hashrateText(Number(pool?.total_hashrate) || 0), subtext: "pool total" },
@@ -461,6 +465,7 @@ async function widgetReward() {
   const syncing = chain?.initialblockdownload !== false;
   return {
     type: "text-with-progress",
+    refresh: "60s",
     link: "",
     title: `Next block · ${networkName}`,
     text: reward ? `${(reward.coinbaseValue / 1e8).toFixed(4)} BTC` : "--",

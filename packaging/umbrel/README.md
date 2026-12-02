@@ -383,6 +383,20 @@ of `{title, text, subtext}`, and `text-with-progress` takes
 types available are `text-with-buttons`, `two-stats-with-guage` (sic), `three-stats`,
 `list` and `list-emoji`. `refresh` is parsed by `ms`, so `"30s"` is valid.
 
+The response must carry its own `refresh`, as a string like `"30s"`. umbreld runs it
+through `ms()` on the way back out:
+
+```ts
+widgetData = await ctx.apps.getApp(appId).getWidgetData(widgetName)
+widgetData.refresh = ms(widgetData.refresh)
+```
+
+It reads that field from the **response**, not from the manifest's copy of it, so omitting
+it makes every fetch throw `ms(undefined)`. The widget then renders as empty dashes on the
+home screen with nothing to explain it but an `INTERNAL_SERVER_ERROR` for `widget.data` in
+umbrelOS's own log. 2.2.0 shipped with exactly that bug; CI now boots the image and checks
+both responses, since it is only visible end to end.
+
 Both endpoints degrade rather than fail: with no pool and no node reachable they still
 return a valid widget showing `0 H/s` and `--`, because a widget that errors just shows
 umbrelOS's own failure state and says nothing useful.
