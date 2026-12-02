@@ -9,3 +9,4 @@ target/
 
 # Dashboard npm dependencies (installed in its Docker image).
 dashboard/node_modules/
+.pool-image-check.*

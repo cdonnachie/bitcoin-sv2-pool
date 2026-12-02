@@ -14,6 +14,19 @@ cd "$(dirname "$0")/.."
 export POOL_IMAGE=$image
 # Interpolation needs a regtest payout address; no blocks are mined during the check.
 export REGTEST_PAYOUT_ADDRESS=${REGTEST_PAYOUT_ADDRESS:-bcrt1qtv3skpksr6eu54n3t6584txga4h56cpnhceuph}
+# compose.regtest.yaml also requires these. Run by hand they come from .env, but this
+# script has to work somewhere there is no .env at all, such as CI.
+export POOL_BIND_ADDRESS=${POOL_BIND_ADDRESS:-127.0.0.1}
+# Kept inside the repo on purpose. A /tmp path from mktemp is not a path Docker
+# Desktop on Windows can bind-mount, and this script has to run there too.
+workdir=$(mktemp -d -p . .pool-image-check.XXXXXX)
+if [ -z "${POOL_ENV_FILE:-}" ]; then
+  # The pool will not start without an authority key pair. Generate a throwaway one for
+  # the check rather than touching the operator's real key file.
+  docker build -q -f docker/sv2-keygen.Dockerfile -t sv2-keygen:check . >/dev/null
+  docker run --rm sv2-keygen:check > "$workdir/pool.env"
+  export POOL_ENV_FILE="$workdir/pool.env"
+fi
 compose=(docker compose -f compose.regtest.yaml --profile pool)
 container=pool-image-check
 failures=0
@@ -47,14 +60,25 @@ node_was_running=$(docker ps -q --filter name=bitcoin-v2solo-regtest-node)
 cleanup() {
   docker rm -f "$container" >/dev/null 2>&1 || true
   [ -n "$node_was_running" ] || "${compose[@]}" stop bitcoin-node >/dev/null 2>&1 || true
+  rm -rf "$workdir"
 }
 trap cleanup EXIT
-"${compose[@]}" up -d bitcoin-node >/dev/null 2>&1
+# Do not swallow this: if the node cannot start, every check below is meaningless and
+# the reason needs to reach whoever is reading the log.
+if ! "${compose[@]}" up -d bitcoin-node > "$workdir/node.log" 2>&1; then
+  echo "  could not start the regtest node:"
+  sed 's/^/    /' "$workdir/node.log"
+  exit 1
+fi
 for _ in $(seq 1 30); do
   docker exec bitcoin-v2solo-regtest-node test -S /data/regtest/node.sock 2>/dev/null && break
   sleep 2
 done
-"${compose[@]}" run -d --rm --no-deps --name "$container" pool >/dev/null 2>&1
+if ! "${compose[@]}" run -d --rm --no-deps --name "$container" pool > "$workdir/pool.log" 2>&1; then
+  echo "  could not start the candidate pool:"
+  sed 's/^/    /' "$workdir/pool.log"
+  exit 1
+fi
 
 if docker run --rm --network "container:$container" -v "$PWD/dashboard:/dashboard:ro" node:22-alpine node -e '
   const { checkContract, normalizeGlobal } = require("/dashboard/pool-api.js");
