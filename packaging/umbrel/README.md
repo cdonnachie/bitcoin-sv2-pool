@@ -61,16 +61,38 @@ and the images this manifest references:
   out-of-range value; the compose file then publishes that port while the container side
   stays 3333.
 
+Verified on real hardware, mining testnet4 against the Bitcoin Node app, with a Bitaxe
+connected:
+
+- the whole path end to end — `preflight` reading Bitcoin Core 30.4.0 over IPC, the pool
+  receiving templates, and a Bitaxe submitting shares that the pool accepts;
+- per-miner payout routing: the worker's username is its own `tb1` address and the
+  dashboard reports `mode: miner, 100%` for it;
+- `POOL_STRATUM_PORT`, end to end — a value saved in App settings reached `exports.sh`,
+  the published host port and the dashboard's Connect a Miner panel;
+- the chain-coloured theme (blue on testnet4) and the suppressed fiat value
+  ("Test coins · no market value") in place of a price;
+- Prometheus starting, loading its generated scrape config and running alongside the pool;
+- the update flow across several store versions, 1.0.0 through 2.2.0.
+
 Still **unverified**:
 
-- [ ] this app running against the real Bitcoin Node app end to end — the 2.0.0 rewrite
-      is verified against that app's `exports.sh` and a stub node, not yet against the
-      app itself;
-- [ ] a real Bitaxe connecting on port 3333 and its shares appearing;
-- [ ] the update flow from one version of this store to the next;
+- [ ] the home-screen widgets rendering on a real home screen — they are verified against
+      umbreld's fetch contract and the endpoints answer correctly, but have not been added
+      to a home screen;
+- [ ] the Grafana dashboard against real metrics — every query was run against a live
+      Prometheus, but with stub data;
 - [ ] an arm64 host such as Umbrel Home or a Pi — the images are multi-arch, but this
       app has only been exercised on amd64;
 - [ ] a block found and accepted by the network.
+
+### Rejected shares
+
+A small number of `invalid-job-id` rejections is normal and not a fault. On testnet4 the
+pool hands out a new job every few seconds, and a miner that submits against the job it
+was working on just as the pool rotates away from it gets that error. The first real run
+here saw 1 rejection in 697 lifetime shares, about 0.14%. A steady few percent would
+instead suggest the miner is lagging behind the job stream.
 
 ### The bundled node could never write its own data directory
 
