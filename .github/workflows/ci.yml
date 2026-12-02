@@ -72,6 +72,7 @@ jobs:
           for file in docker-compose.yml exports.sh; do
             if ! diff -u "packaging/umbrel/sv2-pool/$file" "packaging/umbrel-official/sv2-pool/$file"; then
               echo "packaging/umbrel-official/sv2-pool/$file has drifted from the community package" >&2
+              echo "Run: python3 packaging/umbrel-official/build.py" >&2
               exit 1
             fi
           done

@@ -64,6 +64,13 @@ without touching compose. If the reviewers would rather avoid the clash outright
 ## Regenerating
 
 The manifest is derived from the community one so the description, settings and widgets
-have a single source of truth. After changing `packaging/umbrel/sv2-pool/umbrel-app.yml`,
-re-copy `docker-compose.yml` and `exports.sh` and reapply the table above. CI checks the
-copies and the omitted fields, not the prose.
+have a single source of truth. After changing anything under
+`packaging/umbrel/sv2-pool`, run from the repository root:
+
+```bash
+python3 packaging/umbrel-official/build.py
+```
+
+CI fails if the compose file or `exports.sh` drift, or if the manifest regains `icon:`,
+`installSize:` or non-empty `releaseNotes:`. It does not check the prose. Forgetting to
+run it is the expected mistake, which is why the check exists and names the command.
