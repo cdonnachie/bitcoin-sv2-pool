@@ -4,7 +4,7 @@ storage:
   dataRoot: data
 category: bitcoin
 name: Stratum V2 Solo Pool
-version: "2.1.1"
+version: "2.1.2"
 tagline: Solo mine to your own address with a Stratum V2 pool
 description: >-
   A solo mining pool for Stratum V2 miners such as the Bitaxe, built on the Bitcoin
@@ -54,46 +54,41 @@ defaultPassword: ""
 submitter: cdonnachie
 submission: https://github.com/cdonnachie/bitcoin-sv2-pool
 releaseNotes: >-
-  The dashboard now shows everything needed to set up a miner in one place:
-  a Connect a Miner panel with the host, the port and the SV2 authority
-  public key, and a button to copy the key. It was previously only on the
-  Security page.
+  When Bitcoin Core is not running, this app now says so and waits, instead
+  of starting the pool and letting it restart forever. A stopped node leaves
+  its IPC socket file behind, which used to look like a working node, and
+  the pool could only report a bare "Connection refused". The check now
+  opens the socket rather than just looking for it, and points at the
+  Bitcoin Node app's own log for the reason.
+
+
+  Previous Stratum V2 Solo Pool 2.1.1 release notes:
+
+
+  The dashboard shows everything needed to set up a miner in one place: a
+  Connect a Miner panel with the host, the port and the SV2 authority public
+  key, and a button to copy the key.
 
 
   Its colours now follow the chain your node is on, so a testnet dashboard
   cannot be mistaken for a mainnet one: Bitcoin orange for mainnet, blue for
-  testnet, magenta for signet, grey for regtest. A payout address that does
-  not match the chain is not a recoverable mistake, so this is worth seeing
-  at a glance.
-
-
-  A fiat value is no longer shown off mainnet, where test coins have no
-  market value. The dashboard makes no outbound request at all on a test
-  chain now.
+  testnet, magenta for signet, grey for regtest. A fiat value is no longer
+  shown off mainnet, where test coins have no market value.
 
 
   Previous Stratum V2 Solo Pool 2.1.0 release notes:
 
 
   The port your miners connect to can now be changed, under App settings,
-  Advanced, Environment variables. It stays 3333 unless you set it, and is
-  only worth changing if another app on your Umbrel already uses that port,
-  such as Bleskomat Server. Stratum V2 UI does not clash with it: its miners
-  connect on 34255.
+  Advanced, Environment variables. It stays 3333 unless you set it.
 
 
   Previous Stratum V2 Solo Pool 2.0.0 release notes:
 
 
   This app now mines on the Bitcoin Node app you already run, instead of
-  syncing a second copy of the blockchain. It needs about 33 GB less disk,
-  starts in minutes rather than after a full sync, and follows whatever chain
-  your node is set to, so the chain setting has been removed from this app.
-
-
-  Turn on Settings, Interfaces, IPC Mining Interface in the Bitcoin Node app
-  and this app connects to it. It checks your node before the pool starts and
-  waits, saying what it is waiting for, rather than failing.
+  syncing a second copy of the blockchain. Turn on Settings, Interfaces, IPC
+  Mining Interface in the Bitcoin Node app and this app connects to it.
 
 
 # Lets the payout address be set from the app's settings in umbrelOS, so nobody has to
