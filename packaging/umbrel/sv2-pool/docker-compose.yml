@@ -1,0 +1,134 @@
+# ---------------------------------------------------------------------------------------
+# BEFORE YOU START THIS APP, set POOL_PAYOUT_ADDRESS below to your own Bitcoin address.
+#
+# It is the address that receives a block found by a miner whose username does not carry
+# a valid address of its own. Leave the placeholder in place and the pool refuses to
+# start, rather than quietly mining to nobody.
+#
+# Each miner normally sets its own payout address as its username, so this is only the
+# fallback. After installing, edit this file at
+#   ~/umbrel/app-data/sv2-pool/docker-compose.yml
+# then restart the app.
+# ---------------------------------------------------------------------------------------
+
+version: "3.7"
+
+x-payout: &payout
+  POOL_PAYOUT_ADDRESS: "replace-with-your-bitcoin-address"
+
+services:
+  app_proxy:
+    environment:
+      APP_HOST: sv2-pool_dashboard_1
+      APP_PORT: 8080
+
+  # This app's own Bitcoin Core. It cannot use the Bitcoin Node app: a Stratum V2 pool
+  # gets its block templates over Core's mining IPC socket (-ipcbind), which that app
+  # does not enable, and it needs the data directory read-write to submit a solved block.
+  node:
+    image: ghcr.io/cdonnachie/bitcoin-sv2-core:1.0.0
+    restart: unless-stopped
+    stop_grace_period: 10m
+    command:
+      - -datadir=/data
+      - -server=1
+      - -rpcbind=0.0.0.0
+      - -rpcallowip=10.0.0.0/8
+      - -rpcallowip=172.16.0.0/12
+      - -rpcallowip=192.168.0.0/16
+      - -ipcbind=unix
+      - -disablewallet=1
+      - -prune=20000
+      - -printtoconsole=1
+    volumes:
+      - ${APP_DATA_DIR}/data/bitcoin:/data
+    # Port 8333 is deliberately NOT published. Umbrel's own Bitcoin Node app already
+    # binds it, so publishing it here would make this app fail to start on any Umbrel
+    # that has it installed. Solo mining only needs outbound peers, which work without
+    # a published port. To accept inbound peers anyway, add a mapping on a free port
+    # such as "8433:8333" and forward it on your router.
+
+  # Generates the SV2 authority key pair on first start and keeps it afterwards. Miners
+  # are configured with the public key, which the dashboard shows under Settings.
+  keygen:
+    image: ghcr.io/cdonnachie/bitcoin-sv2-keygen:1.0.0
+    restart: "no"
+    entrypoint:
+      - sh
+      - -c
+      - '[ -s /keys/pool.env ] || { sv2-keygen > /keys/pool.env && chmod 600 /keys/pool.env; }'
+    volumes:
+      - ${APP_DATA_DIR}/data/pool:/keys
+
+  pool:
+    image: stratumv2/pool_sv2@sha256:bd694b5f9263171b587e2598a85d3b3b2d7bb35b14d4353ba13ad003d4076332
+    restart: unless-stopped
+    depends_on:
+      keygen:
+        condition: service_completed_successfully
+      node:
+        condition: service_started
+    environment:
+      <<: *payout
+      POOL__LISTEN_ADDRESS: 0.0.0.0:3333
+      POOL__CERT_VALIDITY_SEC: "3600"
+      POOL__SERVER_ID: "1"
+      POOL__POOL_SIGNATURE: SV2 Solo
+      POOL__SHARES_PER_MINUTE: "6.0"
+      POOL__SHARE_BATCH_SIZE: "10"
+      POOL__MONITORING_ADDRESS: 0.0.0.0:9090
+      POOL__TEMPLATE_PROVIDER_TYPE__BITCOINCOREIPC__VERSION: "30"
+      POOL__TEMPLATE_PROVIDER_TYPE__BITCOINCOREIPC__NETWORK: mainnet
+      POOL__TEMPLATE_PROVIDER_TYPE__BITCOINCOREIPC__DATA_DIR: /data
+      POOL__TEMPLATE_PROVIDER_TYPE__BITCOINCOREIPC__FEE_THRESHOLD: "100"
+      POOL__TEMPLATE_PROVIDER_TYPE__BITCOINCOREIPC__MIN_INTERVAL: "5"
+    entrypoint:
+      - sh
+      - -c
+      - |
+        set -e
+        case "$$POOL_PAYOUT_ADDRESS" in
+          ""|replace-with-your-bitcoin-address)
+            echo "Set POOL_PAYOUT_ADDRESS in ~/umbrel/app-data/sv2-pool/docker-compose.yml, then restart this app." >&2
+            exit 1 ;;
+        esac
+        # The authority key pair is read at start rather than through env_file, which
+        # would be evaluated before keygen has had a chance to create it.
+        . /keys/pool.env
+        export POOL__AUTHORITY_PUBLIC_KEY POOL__AUTHORITY_SECRET_KEY
+        export POOL__COINBASE_REWARD_SCRIPT="addr($$POOL_PAYOUT_ADDRESS)"
+        mkdir -p /logs
+        exec /app/pool_sv2 --log-file /logs/pool.log
+    volumes:
+      # Read-write: the pool saves each solved block here before submitting it.
+      - ${APP_DATA_DIR}/data/bitcoin:/data
+      - ${APP_DATA_DIR}/data/pool:/keys
+      - ${APP_DATA_DIR}/data/pool-logs:/logs
+    ports:
+      - "3333:3333"
+
+  dashboard:
+    image: ghcr.io/cdonnachie/bitcoin-sv2-dashboard:1.0.0
+    restart: unless-stopped
+    depends_on:
+      node:
+        condition: service_started
+      # Must wait for keygen: pool.env is bind-mounted as a FILE below, and Docker
+      # creates a missing bind source as a directory. Starting first would turn
+      # pool.env into a directory and the authority key would never appear.
+      keygen:
+        condition: service_completed_successfully
+    environment:
+      <<: *payout
+      DASHBOARD_POOL_LOG: /var/log/pool/pool.log
+      DASHBOARD_POOL_KEY_FILE: /run/pool-keys/pool.env
+      DASHBOARD_FIAT: USD
+      # umbrelOS already puts the app behind its own sign-in, so the dashboard's own
+      # password is off by default here. Set this to "on" to require a second sign-in.
+      DASHBOARD_AUTH: "off"
+      BITCOIN_RPC_HOST: sv2-pool_node_1
+    volumes:
+      - ${APP_DATA_DIR}/data/bitcoin:/data:ro
+      - ${APP_DATA_DIR}/data/dashboard:/var/lib/dashboard
+      - ${APP_DATA_DIR}/data/pool-logs:/var/log/pool
+      - ${APP_DATA_DIR}/data/pool/pool.env:/run/pool-keys/pool.env:ro

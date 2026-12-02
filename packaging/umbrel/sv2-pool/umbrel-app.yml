@@ -1,0 +1,39 @@
+manifestVersion: 1.1
+id: sv2-pool
+storage:
+  dataRoot: data
+category: bitcoin
+name: Stratum V2 Solo Pool
+version: "1.0.0"
+tagline: Solo mine to your own address with a Stratum V2 pool
+description: >-
+  A solo mining pool for Stratum V2 miners such as the Bitaxe, running entirely on
+  your own node.
+
+
+  Each miner is paid directly in the coinbase of any block it finds: the payout
+  address is part of the miner's username, so nothing is ever held on your behalf
+  and there is nothing to withdraw.
+
+
+  Includes a dashboard showing sync status, the next block's reward and odds,
+  per-worker hashrate, every share and its difficulty, and lifetime history.
+
+
+  This app runs its own pruned Bitcoin Core (about 20 GB). It cannot share the
+  Bitcoin Node app's data, because a Stratum V2 pool builds block templates over
+  Core's mining IPC interface, which the Bitcoin Node app does not enable.
+developer: cdonnachie
+website: https://github.com/cdonnachie/bitcoin-sv2-pool
+dependencies: []
+repo: https://github.com/cdonnachie/bitcoin-sv2-pool
+support: https://github.com/cdonnachie/bitcoin-sv2-pool/issues
+port: 8080
+gallery: []
+path: ""
+defaultUsername: ""
+defaultPassword: ""
+submitter: cdonnachie
+submission: https://github.com/cdonnachie/bitcoin-sv2-pool
+releaseNotes: >-
+  First release as an Umbrel app.
