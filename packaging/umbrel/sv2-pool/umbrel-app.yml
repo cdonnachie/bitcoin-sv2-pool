@@ -17,7 +17,9 @@ description: >-
 
 
   Includes a dashboard showing sync status, the next block's reward and odds,
-  per-worker hashrate, every share and its difficulty, and lifetime history.
+  per-worker hashrate, every share and its difficulty, and lifetime history. Two
+  home screen widgets show the same at a glance, and the pool's metrics are
+  recorded so you can chart them in the Grafana app.
 
 
   Two things to set up. In the Bitcoin Node app, turn on Settings, Interfaces, IPC
@@ -121,15 +123,9 @@ releaseNotes: >-
 
 
   When Bitcoin Core is not running, this app now says so and waits, instead
-  of starting the pool and letting it restart forever.
-
-
-  Previous Stratum V2 Solo Pool 2.1.1 release notes:
-
-
-  The dashboard shows the host, the port and the SV2 authority public key
-  together in a Connect a Miner panel, and its colours follow the chain your
-  node is on.
+  of starting the pool and letting it restart forever. The dashboard also
+  shows the host, port and SV2 authority public key together in a Connect a
+  Miner panel, and its colours follow the chain your node is on.
 
 
 # Lets the payout address be set from the app's settings in umbrelOS, so nobody has to

@@ -51,7 +51,9 @@ description: >-
 
 
   Includes a dashboard showing sync status, the next block's reward and odds,
-  per-worker hashrate, every share and its difficulty, and lifetime history.
+  per-worker hashrate, every share and its difficulty, and lifetime history. Two
+  home screen widgets show the same at a glance, and the pool's metrics are
+  recorded so you can chart them in the Grafana app.
 
 
   Two things to set up. In the Bitcoin Node app, turn on Settings, Interfaces, IPC
