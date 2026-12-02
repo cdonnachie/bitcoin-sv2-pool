@@ -154,16 +154,19 @@ function money(value, currency) {
   }
 }
 
-function fiatText(reward, price) {
+function fiatText(reward, price, chain) {
   if (!reward) return " ";
+  // Only mainnet coins have a market value, and the server sends no price off mainnet.
+  // Saying it is "unavailable" there would imply one is coming; there deliberately is none.
+  if (chain && chain !== "mainnet") return "Test coins · no market value";
   if (!price) return "BTC price unavailable";
   const value = (reward.coinbaseValue / 1e8) * price.value;
   const updated = new Date(price.time).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   return `≈ ${money(value, price.currency)} ${price.currency} at ${money(price.value, price.currency)}/BTC · ${price.source}, ${updated}`;
 }
 
-function renderReward(reward, price) {
-  text("reward-fiat", fiatText(reward, price));
+function renderReward(reward, price, chain) {
+  text("reward-fiat", fiatText(reward, price, chain));
   text("reward-total", reward ? `${btc(reward.coinbaseValue)} BTC` : "--");
   text("reward-subsidy", reward ? `${btc(reward.subsidy)} BTC` : "--");
   text("reward-fees", reward ? `${btc(reward.fees)} BTC` : "--");
@@ -220,7 +223,7 @@ function render(status) {
   text("difficulty", formatter.format(blockchain.difficulty));
   text("updated-at", `Updated ${new Date(updatedAt).toLocaleTimeString()}`);
   renderTarget(status.mining, blockchain, shares.channels || [], status.chain, shares.totals);
-  renderReward(status.reward, status.price);
+  renderReward(status.reward, status.price, status.chain);
   const target = Number(status.mining?.next?.difficulty ?? status.mining?.difficulty) || 0;
   text("reward-odds", blockOdds(target, Number(pool.total_hashrate) || 0));
   renderShareEvents(shares);

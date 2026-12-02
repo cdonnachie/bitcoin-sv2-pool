@@ -218,6 +218,10 @@ To value the next block reward, the dashboard fetches the BTC price from
 `https://mempool.space/api/v1/prices` once an hour; this is its only request outside
 your network. `DASHBOARD_FIAT` chooses the currency.
 
+On any chain but mainnet the price is neither fetched nor shown — test coins have no
+market value, so a fiat figure beside a testnet reward would be the one number on the
+page that is simply false. A test setup therefore makes **no** outbound request at all.
+
 ## Updating
 
 Releases are tagged, and each one publishes images for `linux/amd64` and `linux/arm64`

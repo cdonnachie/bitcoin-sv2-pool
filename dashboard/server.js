@@ -332,11 +332,18 @@ async function blockReward() {
 
 // BTC price for valuing the block reward. Fetched hourly from mempool.space (no API key);
 // on failure the last price is kept and the fetch is retried after 10 minutes.
+//
+// Only mainnet coins have a market value, so on a test chain the price is neither fetched
+// nor reported: pricing a testnet reward in dollars is actively misleading, and it would
+// be the one number on the page that is simply false. Skipping the fetch also means a
+// test setup makes no outbound request to mempool.space at all.
+const priceEnabled = networkName === "mainnet";
 const fiat = (process.env.DASHBOARD_FIAT || "USD").toUpperCase();
 let price = null;
 let priceNextFetch = 0;
 
 async function refreshPrice() {
+  if (!priceEnabled) return;
   if (Date.now() < priceNextFetch) return;
   priceNextFetch = Date.now() + 10 * 60_000;
   try {
@@ -351,8 +358,10 @@ async function refreshPrice() {
   }
 }
 
-refreshPrice();
-setInterval(refreshPrice, 60_000);
+if (priceEnabled) {
+  refreshPrice();
+  setInterval(refreshPrice, 60_000);
+}
 
 // Sample share counters on a fixed timer, so each interval yields one event per
 // channel no matter how many browsers are polling the dashboard.
