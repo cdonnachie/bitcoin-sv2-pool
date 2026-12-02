@@ -1,0 +1,62 @@
+# Use the Bitcoin Core node you already run, instead of the one this stack bundles.
+#
+#   docker compose -f compose.yaml -f compose.external-node.yaml \
+#     --profile pool --profile dashboard up -d
+#
+# Your node must be Bitcoin Core 30 or newer and started with the mining IPC interface
+# and an RPC listener the containers can reach:
+#
+#   bitcoin -m node -ipcbind=unix -server=1 \
+#           -rpcbind=0.0.0.0 -rpcallowip=172.16.0.0/12
+#
+# Set EXTERNAL_NODE_DATADIR in .env to that node's data directory. The pool needs it
+# read-write: it reads the IPC socket (node.sock) and writes each solved block there
+# before submitting it. The containers run as uid 1000, so that user must be able to
+# write the directory -- if your node runs as a different user, add your pool user to
+# its group and make the directory group-writable.
+#
+# Pruning is fine. A node already running with -disablewallet is fine too; the pool
+# never uses the wallet.
+
+services:
+  # Shut the bundled node out: it is kept in an unused profile so that neither
+  # `up` nor a dependency ever starts it, while the rest of compose.yaml still applies.
+  bitcoin-node:
+    profiles: ["bundled-node-disabled"]
+
+  pool:
+    # Nothing to wait for; the node is already running outside Compose.
+    depends_on: !reset null
+    volumes: !override
+      - type: bind
+        source: ${EXTERNAL_NODE_DATADIR:?Set EXTERNAL_NODE_DATADIR in .env}
+        target: /data
+      - type: volume
+        source: pool-logs
+        target: /logs
+
+  dashboard:
+    depends_on: !reset null
+    # Reach the node's RPC on the host. host-gateway resolves to the host from inside
+    # the container on Linux and on Docker Desktop alike.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      BITCOIN_RPC_HOST: ${BITCOIN_RPC_HOST:-host.docker.internal}
+      BITCOIN_RPC_PORT: ${BITCOIN_RPC_PORT:-8332}
+    volumes: !override
+      - type: bind
+        source: ${EXTERNAL_NODE_DATADIR:?Set EXTERNAL_NODE_DATADIR in .env}
+        target: /data
+        read_only: true
+      - type: volume
+        source: dashboard-data
+        target: /var/lib/dashboard
+      - type: volume
+        source: pool-logs
+        target: /var/log/pool
+      # Kept here too: !override replaces the whole list from compose.yaml.
+      - type: bind
+        source: ${POOL_ENV_FILE:?Set POOL_ENV_FILE in .env}
+        target: /run/pool-keys/pool.env
+        read_only: true

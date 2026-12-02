@@ -15,7 +15,7 @@ services:
     build:
       context: .
       dockerfile: docker/bitcoin.Dockerfile
-    image: bitcoin-v2solo-core:30.2
+    image: bitcoin-sv2-core:30.2
     container_name: bitcoin-v2solo-testnet4-node
     command:
       - -testnet4
@@ -83,7 +83,7 @@ services:
     build:
       context: .
       dockerfile: docker/dashboard.Dockerfile
-    image: bitcoin-v2solo-dashboard:1
+    image: bitcoin-sv2-dashboard:1
     container_name: bitcoin-v2solo-testnet4-dashboard
     depends_on:
       bitcoin-node:
@@ -98,6 +98,8 @@ services:
       DASHBOARD_TRUST_PROXY: ${DASHBOARD_TRUST_PROXY:-0}
       DASHBOARD_POOL_LOG: /var/log/pool/pool.log
       DASHBOARD_POOL_ADDRESS: ${TESTNET4_PAYOUT_ADDRESS:-}
+      # Lets the dashboard show the SV2 authority public key miners need (Settings page).
+      DASHBOARD_POOL_KEY_FILE: /run/pool-keys/pool.env
       DASHBOARD_BITAXE_HOSTS: ${TESTNET4_DASHBOARD_BITAXE_HOSTS:-${DASHBOARD_BITAXE_HOSTS:-}}
     volumes:
       - type: volume
@@ -112,6 +114,11 @@ services:
       - type: volume
         source: pool-logs
         target: /var/log/pool
+      # The pool's key file, read-only: only the public key line is read.
+      - type: bind
+        source: ${POOL_ENV_FILE:?Set POOL_ENV_FILE in .env}
+        target: /run/pool-keys/pool.env
+        read_only: true
     ports:
       - "${DASHBOARD_BIND_ADDRESS:?Set DASHBOARD_BIND_ADDRESS in .env}:8081:8080"
     logging: *logging

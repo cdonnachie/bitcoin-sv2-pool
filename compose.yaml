@@ -10,7 +10,7 @@ services:
     build:
       context: .
       dockerfile: docker/bitcoin.Dockerfile
-    image: bitcoin-v2solo-core:30.2
+    image: bitcoin-sv2-core:30.2
     container_name: bitcoin-v2solo-node
     command:
       - -datadir=/data
@@ -39,7 +39,7 @@ services:
     build:
       context: .
       dockerfile: docker/sv2-keygen.Dockerfile
-    image: bitcoin-v2solo-keygen:1
+    image: bitcoin-sv2-keygen:1
     profiles: ["tools"]
 
   pool:
@@ -86,7 +86,7 @@ services:
     build:
       context: .
       dockerfile: docker/dashboard.Dockerfile
-    image: bitcoin-v2solo-dashboard:1
+    image: bitcoin-sv2-dashboard:1
     container_name: bitcoin-v2solo-dashboard
     depends_on:
       bitcoin-node:
@@ -102,6 +102,8 @@ services:
       DASHBOARD_POOL_LOG: /var/log/pool/pool.log
       # Shown when a worker's username has no payout address, so its blocks pay the pool.
       DASHBOARD_POOL_ADDRESS: ${POOL_PAYOUT_ADDRESS:-}
+      # Lets the dashboard show the SV2 authority public key miners need (Settings page).
+      DASHBOARD_POOL_KEY_FILE: /run/pool-keys/pool.env
     volumes:
       - type: volume
         source: bitcoin-data
@@ -115,6 +117,11 @@ services:
       - type: volume
         source: pool-logs
         target: /var/log/pool
+      # The pool's key file, read-only: only the public key line is read.
+      - type: bind
+        source: ${POOL_ENV_FILE:?Set POOL_ENV_FILE in .env}
+        target: /run/pool-keys/pool.env
+        read_only: true
     ports:
       - "${DASHBOARD_BIND_ADDRESS:?Set DASHBOARD_BIND_ADDRESS in .env}:8080:8080"
       # Local-only listener for Tailscale Serve, which publishes the dashboard to the tailnet.

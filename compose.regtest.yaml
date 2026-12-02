@@ -15,7 +15,7 @@ services:
     build:
       context: .
       dockerfile: docker/bitcoin.Dockerfile
-    image: bitcoin-v2solo-core:30.2
+    image: bitcoin-sv2-core:30.2
     container_name: bitcoin-v2solo-regtest-node
     command:
       - -regtest
