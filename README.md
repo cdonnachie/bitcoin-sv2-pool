@@ -11,12 +11,31 @@ A self-hosted solo mining stack for Stratum V2 miners such as the Bitaxe:
 Everything runs in Docker Compose. Linux is the intended host; see
 [Docker Desktop](#docker-desktop-windows-and-macos) for Windows and macOS.
 
+## What you need
+
+| | |
+| --- | --- |
+| **Host** | Linux on x86-64 or arm64 — a mini PC, an old laptop, a Raspberry Pi 5. Docker Desktop on Windows and macOS works too ([notes](#docker-desktop-windows-and-macos)). |
+| **Disk** | About 25 GB: roughly 20 GB of recent blocks (`BITCOIN_PRUNE_MIB`) plus chainstate, indexes and the dashboard's history. An SSD; Core's databases are slow on spinning disks and painful on SD cards. |
+| **Memory** | 2 GB works. 4 GB is comfortable, and makes the initial sync quicker. |
+| **Time** | The initial block download takes hours to a few days depending on the host and connection. Everything else is minutes. |
+| **Miners** | Any Stratum V2 miner with extended channels. Tested with Bitaxe running AxeOS. |
+
+Images are published for `linux/amd64` and `linux/arm64`, so a Pi 5 or an Apple Silicon
+Mac needs no extra work.
+
 ## Quick start
 
 ```bash
-git clone <this repository> && cd bitcoin-v2solo
+git clone https://github.com/cdonnachie/bitcoin-sv2-pool && cd bitcoin-v2solo
 cp .env.example .env        # then edit it: addresses, payout address, signature
+scripts/preflight.sh        # checks .env before anything starts
 ```
+
+`scripts/preflight.sh` catches the mistakes that nothing else complains about: a payout
+address for the wrong network, a placeholder never replaced, a key file left
+world-readable, a bind address that is not on this host. Run it again after any change
+to `.env`; once the node is up it also has Core check the payout address properly.
 
 ### 1. Node
 
@@ -39,6 +58,34 @@ RPC (`8332`) is bound to `127.0.0.1` on the host and reachable only by the other
 containers. Port `8333` takes Bitcoin peers; forwarding it from the internet gets you
 inbound peers and new blocks sooner.
 
+#### Using a node you already run
+
+`compose.external-node.yaml` points the pool and dashboard at an existing Bitcoin Core
+instead of starting one here:
+
+```bash
+docker compose -f compose.yaml -f compose.external-node.yaml   --profile pool --profile dashboard up -d
+```
+
+Your node has to be **Bitcoin Core 30 or newer**, started with the mining IPC interface
+and an RPC listener the containers can reach:
+
+```
+bitcoin -m node -ipcbind=unix -server=1 -rpcbind=0.0.0.0 -rpcallowip=172.16.0.0/12
+```
+
+Set `EXTERNAL_NODE_DATADIR` in `.env` to that node's data directory. The pool mounts it
+**read-write** — it reads the IPC socket and writes each solved block there before
+submitting it — so the containers' user (uid 1000) must be able to write it. Pruning is
+fine, and so is `-disablewallet`: the pool never touches the wallet.
+
+If the node's RPC is somewhere other than the Docker host, set `BITCOIN_RPC_HOST` and
+`BITCOIN_RPC_PORT`. For a node with no cookie file, set `BITCOIN_RPC_USER` and
+`BITCOIN_RPC_PASSWORD` instead.
+
+An older Core, or one started without `-ipcbind`, cannot serve Stratum V2 templates at
+all; use the bundled node above.
+
 ### 2. Pool keys
 
 The pool proves its identity to miners with an SV2 authority key pair. Create it once,
@@ -54,6 +101,9 @@ grep PUBLIC /opt/secrets/pool.env      # the public key miners are given
 
 Back up `pool.env`. Do not generate new keys once miners are configured: a new key
 pair changes the public key every miner trusts.
+
+The dashboard also shows the public key under **Settings**, so you do not have to go
+looking for it on disk when setting up another miner.
 
 ### 3. Pool
 
@@ -170,7 +220,17 @@ your network. `DASHBOARD_FIAT` chooses the currency.
 
 ## Updating
 
-Dashboard-only changes:
+Releases are tagged, and each one publishes images for `linux/amd64` and `linux/arm64`
+to `ghcr.io/cdonnachie/bitcoin-sv2-pool-{core,dashboard,keygen}`. Tracking tags rather
+than `main` means you choose when anything changes:
+
+```bash
+git fetch --tags && git checkout v1.0.0
+docker compose --profile pool --profile dashboard up -d
+```
+
+To build from source instead, add `--build`. Dashboard-only changes need nothing else
+restarted:
 
 ```bash
 git pull && docker compose --profile pool --profile dashboard up -d --build --no-deps dashboard
@@ -178,6 +238,9 @@ git pull && docker compose --profile pool --profile dashboard up -d --build --no
 
 Use the full `up -d --build` only when a change touches the node or the pool (the
 compose files or Dockerfiles); it restarts them.
+
+Back up the key file at `POOL_ENV_FILE` before any upgrade. Nothing here regenerates
+it, but losing it means every miner has to be reconfigured.
 
 ### Upgrading the pool image
 
@@ -255,6 +318,27 @@ The stack runs under Docker Desktop too, with two differences:
   binary pipes. Limit access to the published ports with a Windows Firewall block rule
   for remote addresses outside your LAN; block rules override Docker Desktop's own
   allow rules.
+
+## Running it somewhere else
+
+[`packaging/umbrel`](packaging/umbrel) has an Umbrel community app store for the stack.
+It bundles its own pruned Core, because Umbrel's Bitcoin Node app does not enable the
+mining IPC interface an SV2 pool needs. It has not yet been installed on real umbrelOS
+hardware; the checklist is in that directory's README.
+
+## Development
+
+```bash
+cd dashboard && npm ci && npm test
+```
+
+The tests cover the payout mapping, the pool log parsing, the monitoring-API contract
+and the history database, and need no node, pool or miner. CI additionally builds every
+image for both architectures and re-runs `scripts/check-pool-image.sh` against the
+pinned pool image; a weekly job checks the newest SRI release and opens an issue if it
+no longer matches what the dashboard reads.
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) before changing anything that touches payouts.
 
 ## License
 
