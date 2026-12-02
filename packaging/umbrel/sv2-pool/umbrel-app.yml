@@ -4,7 +4,7 @@ storage:
   dataRoot: data
 category: bitcoin
 name: Stratum V2 Solo Pool
-version: "1.0.0"
+version: "1.0.1"
 tagline: Solo mine to your own address with a Stratum V2 pool
 description: >-
   A solo mining pool for Stratum V2 miners such as the Bitaxe, running entirely on
@@ -21,13 +21,15 @@ description: >-
 
 
   After installing, set your payout address under App settings, Advanced,
-  Environment variables. The pool will not start until you do.
+  Environment variables. The pool will not start until you do. The same screen
+  chooses the chain: testnet4 syncs in well under an hour and costs about 6 GB,
+  so you can prove the whole path works before committing to mainnet.
 
 
   This app runs its own pruned Bitcoin Core so it works on its own, without
-  changing settings in the Bitcoin Node app. Allow about 35 GB of free disk
-  space: roughly 21 GB of pruned blocks, the chainstate, and the container
-  images.
+  changing settings in the Bitcoin Node app. On mainnet allow about 35 GB of
+  free disk space: roughly 21 GB of pruned blocks, the chainstate, and the
+  container images.
 developer: cdonnachie
 website: https://github.com/cdonnachie/bitcoin-sv2-pool
 dependencies: []
@@ -51,7 +53,11 @@ defaultPassword: ""
 submitter: cdonnachie
 submission: https://github.com/cdonnachie/bitcoin-sv2-pool
 releaseNotes: >-
-  First release as an Umbrel app.
+  The chain is now a setting: pick mainnet or testnet4 under App settings,
+  Advanced, Environment variables. testnet4 syncs in well under an hour on
+  about 6 GB, which makes it the cheap way to prove the mining path end to
+  end. The app also has an icon now, and declares its install size so
+  umbrelOS shows it before you install.
 
 # Lets the payout address be set from the app's settings in umbrelOS, so nobody has to
 # SSH in and edit the compose file. umbrelOS versions without this ignore the field and
@@ -62,4 +68,17 @@ environment:
       - pool
       - dashboard
     note: >-
-      The Bitcoin address paid when a miner's username does not carry a valid address of its own. Check it carefully: a block found while this is wrong pays whoever controls that address, and it cannot be undone. The pool will not start until this is set.
+      The address paid when a miner's username carries no valid address of its own. It must match the chain below: bc1 on mainnet, tb1 on testnet4. A block found while this is wrong pays whoever controls that address and cannot be undone. The pool will not start until it is set.
+  # The node, the pool and the dashboard all have to agree on the chain, so the single
+  # setting is injected into all three and each one derives what it needs from it.
+  - name: BITCOIN_NETWORK
+    services:
+      - node
+      - pool
+      - dashboard
+    default: mainnet
+    options:
+      - mainnet
+      - testnet4
+    note: >-
+      Which chain to mine. testnet4 syncs in well under an hour on about 6 GB and its coins are worthless, so it is the cheap way to prove the whole path end to end. Each chain keeps its own data, so switching back loses nothing. The payout address above has to match.

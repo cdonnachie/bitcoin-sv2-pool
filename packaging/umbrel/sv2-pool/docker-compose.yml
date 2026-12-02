@@ -13,12 +13,20 @@
 # fallback. On umbrelOS versions with no settings field for it, edit the placeholder in
 #   ~/umbrel/app-data/sv2-pool/docker-compose.yml
 # and restart the app.
+#
+# BITCOIN_NETWORK, in the same place, chooses the chain: mainnet or testnet4. The payout
+# address has to match it, bc1 on mainnet and tb1 on testnet4.
 # ---------------------------------------------------------------------------------------
 
 version: "3.7"
 
 x-payout: &payout
   POOL_PAYOUT_ADDRESS: "replace-with-your-bitcoin-address"
+
+# The chain to mine, set in the app's settings; this is only the fallback. Every service
+# that has to agree on the chain merges this in, so they cannot drift apart.
+x-network: &network
+  BITCOIN_NETWORK: mainnet
 
 services:
   app_proxy:
@@ -34,17 +42,36 @@ services:
     image: ghcr.io/cdonnachie/bitcoin-sv2-core:1.0.0@sha256:04c70da672db88f84de0d91e398921eae85287d96727030ab4ad7bfcc82da53f
     restart: unless-stopped
     stop_grace_period: 10m
-    command:
-      - -datadir=/data
-      - -server=1
-      - -rpcbind=0.0.0.0
-      - -rpcallowip=10.0.0.0/8
-      - -rpcallowip=172.16.0.0/12
-      - -rpcallowip=192.168.0.0/16
-      - -ipcbind=unix
-      - -disablewallet=1
-      - -prune=20000
-      - -printtoconsole=1
+    environment:
+      <<: *network
+    # The chain is chosen in the app's settings, so the arguments are assembled at start
+    # rather than fixed here. Compose needs $$ for a literal $.
+    #
+    # Each chain keeps its own directory under /data (testnet4 goes in /data/testnet4),
+    # so switching never mixes them and never re-syncs what is already there.
+    entrypoint:
+      - sh
+      - -c
+      - |
+        set -e
+        case "$${BITCOIN_NETWORK:-mainnet}" in
+          mainnet)  chain=''          ; prune=20000 ;;
+          testnet4) chain='-testnet4' ; prune=5000  ;;
+          *)
+            echo "Unsupported BITCOIN_NETWORK '$${BITCOIN_NETWORK}'. Use mainnet or testnet4." >&2
+            exit 1 ;;
+        esac
+        exec bitcoin -m node $$chain \
+          -datadir=/data \
+          -server=1 \
+          -rpcbind=0.0.0.0 \
+          -rpcallowip=10.0.0.0/8 \
+          -rpcallowip=172.16.0.0/12 \
+          -rpcallowip=192.168.0.0/16 \
+          -ipcbind=unix \
+          -disablewallet=1 \
+          -prune=$$prune \
+          -printtoconsole=1
     volumes:
       - ${APP_DATA_DIR}/data/bitcoin:/data
     # Port 8333 is deliberately NOT published. Umbrel's own Bitcoin Node app already
@@ -61,7 +88,19 @@ services:
     entrypoint:
       - sh
       - -c
-      - '[ -s /keys/pool.env ] || { sv2-keygen > /keys/pool.env && chmod 600 /keys/pool.env; }'
+      - |
+        set -e
+        # Up to 1.0.0 the dashboard bind-mounted pool.env as a FILE. Compose creates
+        # every container before starting any of them, so the dashboard's container was
+        # created first and Docker created the missing source as a DIRECTORY. The old
+        # test below then passed, because a directory has a non-zero size, and the keys
+        # were never generated. rmdir only ever removes an empty directory, so this
+        # repairs such an install and can never destroy a real key file.
+        if [ -d /keys/pool.env ]; then rmdir /keys/pool.env; fi
+        if [ ! -f /keys/pool.env ] || [ ! -s /keys/pool.env ]; then
+          sv2-keygen > /keys/pool.env
+          chmod 600 /keys/pool.env
+        fi
     volumes:
       - ${APP_DATA_DIR}/data/pool:/keys
 
@@ -74,7 +113,7 @@ services:
       node:
         condition: service_started
     environment:
-      <<: *payout
+      <<: [*payout, *network]
       POOL__LISTEN_ADDRESS: 0.0.0.0:3333
       POOL__CERT_VALIDITY_SEC: "3600"
       POOL__SERVER_ID: "1"
@@ -83,7 +122,6 @@ services:
       POOL__SHARE_BATCH_SIZE: "10"
       POOL__MONITORING_ADDRESS: 0.0.0.0:9090
       POOL__TEMPLATE_PROVIDER_TYPE__BITCOINCOREIPC__VERSION: "30"
-      POOL__TEMPLATE_PROVIDER_TYPE__BITCOINCOREIPC__NETWORK: mainnet
       POOL__TEMPLATE_PROVIDER_TYPE__BITCOINCOREIPC__DATA_DIR: /data
       POOL__TEMPLATE_PROVIDER_TYPE__BITCOINCOREIPC__FEE_THRESHOLD: "100"
       POOL__TEMPLATE_PROVIDER_TYPE__BITCOINCOREIPC__MIN_INTERVAL: "5"
@@ -102,6 +140,10 @@ services:
         # would be evaluated before keygen has had a chance to create it.
         . /keys/pool.env
         export POOL__AUTHORITY_PUBLIC_KEY POOL__AUTHORITY_SECRET_KEY
+        # Must match the node's chain, or the pool builds templates for a chain the node
+        # is not following. SRI derives the IPC socket path from it: /data/node.sock on
+        # mainnet, /data/testnet4/node.sock on testnet4, matching Core's own layout.
+        export POOL__TEMPLATE_PROVIDER_TYPE__BITCOINCOREIPC__NETWORK="$${BITCOIN_NETWORK:-mainnet}"
         export POOL__COINBASE_REWARD_SCRIPT="addr($$POOL_PAYOUT_ADDRESS)"
         mkdir -p /logs
         exec /app/pool_sv2 --log-file /logs/pool.log
@@ -119,13 +161,14 @@ services:
     depends_on:
       node:
         condition: service_started
-      # Must wait for keygen: pool.env is bind-mounted as a FILE below, and Docker
-      # creates a missing bind source as a directory. Starting first would turn
-      # pool.env into a directory and the authority key would never appear.
+      # Wait for the key pair to exist before reading it. Note this is not what keeps
+      # pool.env a file: Compose creates all containers before starting any of them, so
+      # a file bind-mount here would already have been created as a directory by then,
+      # whatever depends_on says. The directory below is what makes that safe.
       keygen:
         condition: service_completed_successfully
     environment:
-      <<: *payout
+      <<: [*payout, *network]
       DASHBOARD_POOL_LOG: /var/log/pool/pool.log
       DASHBOARD_POOL_KEY_FILE: /run/pool-keys/pool.env
       DASHBOARD_FIAT: USD
@@ -133,8 +176,21 @@ services:
       # password is off by default here. Set this to "on" to require a second sign-in.
       DASHBOARD_AUTH: "off"
       BITCOIN_RPC_HOST: sv2-pool_node_1
+    # The image declares no ENTRYPOINT, only CMD ["node", "server.js"], so this wraps it
+    # to translate the setting into the name the dashboard already reads. From that name
+    # alone it picks the right RPC port and cookie path for the chain.
+    entrypoint:
+      - sh
+      - -c
+      - |
+        export DASHBOARD_NETWORK="$${BITCOIN_NETWORK:-mainnet}"
+        exec node server.js
     volumes:
       - ${APP_DATA_DIR}/data/bitcoin:/data:ro
       - ${APP_DATA_DIR}/data/dashboard:/var/lib/dashboard
       - ${APP_DATA_DIR}/data/pool-logs:/var/log/pool
-      - ${APP_DATA_DIR}/data/pool/pool.env:/run/pool-keys/pool.env:ro
+      # The DIRECTORY, read-only, not the file inside it. Docker creates a missing bind
+      # source, and for a directory source that is exactly right, while a file source
+      # silently became an empty directory and broke the key pair. The dashboard reads
+      # only the public key line, and the file it reads is the same one either way.
+      - ${APP_DATA_DIR}/data/pool:/run/pool-keys:ro
