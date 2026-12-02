@@ -91,7 +91,9 @@ services:
       POOL__LISTEN_ADDRESS: 0.0.0.0:3333
       POOL__CERT_VALIDITY_SEC: "3600"
       POOL__SERVER_ID: "1"
-      POOL__POOL_SIGNATURE: SV2 Solo
+      # The coinbase tag, set in the app's settings. SRI wraps it as "Sv2/<this>//", so
+      # this is just the name and must not repeat "Sv2". The entrypoint checks its length.
+      POOL_SIGNATURE: Solo
       POOL__SHARES_PER_MINUTE: "6.0"
       POOL__SHARE_BATCH_SIZE: "10"
       POOL__MONITORING_ADDRESS: 0.0.0.0:9090
@@ -119,6 +121,30 @@ services:
         . /keys/ipc.env
         export POOL__TEMPLATE_PROVIDER_TYPE__BITCOINCOREIPC__VERSION
         export POOL__TEMPLATE_PROVIDER_TYPE__BITCOINCOREIPC__NETWORK
+        # The coinbase scriptSig is capped at 100 bytes by consensus, and SRI spends part of
+        # that budget on the template prefix, the "Sv2/<pool>/<miner>/" wrapper and the
+        # extranonce. Too long a tag is not refused at startup: it fails later, when a miner
+        # opens a channel and SRI returns ScriptSigSizeTooLarge, which looks like the miner
+        # being rejected for no reason. Refuse it here, while it is still obvious why.
+        signature="$${POOL_SIGNATURE:-Solo}"
+        # "Sv2/" is added by the library, so a value that already starts with it would
+        # reach the chain as Sv2/Sv2/name//. That is permanent once a block is found, and
+        # it is the obvious thing to type when someone is told the tag looks like
+        # "Sv2/name", so take it off and say so rather than writing it twice.
+        case "$$signature" in
+          Sv2/*|SV2/*|sv2/*)
+            echo "POOL_SIGNATURE starts with '$${signature%%/*}/', which Stratum V2 already adds. Using '$${signature#*/}'." >&2
+            signature="$${signature#*/}" ;;
+        esac
+        if [ "$${#signature}" -gt 32 ]; then
+          echo "POOL_SIGNATURE is $${#signature} characters; the limit is 32." >&2
+          echo "The coinbase scriptSig has only 100 bytes, shared with the block height, the Sv2 tag and the extranonce." >&2
+          echo "Shorten it under App settings > Advanced > Environment variables, then restart this app." >&2
+          exit 1
+        fi
+        # SRI already writes the tag as "Sv2/<signature>//", so the signature is the name on
+        # its own: "CraigD" appears in the coinbase as "Sv2/CraigD//".
+        export POOL__POOL_SIGNATURE="$$signature"
         export POOL__COINBASE_REWARD_SCRIPT="addr($$POOL_PAYOUT_ADDRESS)"
         mkdir -p /logs
         exec /app/pool_sv2 --log-file /logs/pool.log

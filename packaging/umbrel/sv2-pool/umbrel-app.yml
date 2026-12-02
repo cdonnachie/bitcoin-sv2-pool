@@ -4,7 +4,7 @@ storage:
   dataRoot: data
 category: bitcoin
 name: Stratum V2 Solo Pool
-version: "2.1.2"
+version: "2.2.0"
 tagline: Solo mine to your own address with a Stratum V2 pool
 description: >-
   A solo mining pool for Stratum V2 miners such as the Bitaxe, built on the Bitcoin
@@ -54,41 +54,38 @@ defaultPassword: ""
 submitter: cdonnachie
 submission: https://github.com/cdonnachie/bitcoin-sv2-pool
 releaseNotes: >-
+  You can now set the text written into the coinbase of any block this pool
+  finds, under App settings, Advanced, Environment variables. Put just your
+  name: it appears on the chain as Sv2/your-name/, because the Stratum V2
+  library adds the Sv2 prefix itself. The default is Solo.
+
+
+  Copying the authority key now works. The dashboard is served over plain
+  HTTP on your local network, where the browser clipboard API is not
+  available, so the Copy button used to tell you to select the text by hand
+  instead of copying it.
+
+
+  Previous Stratum V2 Solo Pool 2.1.2 release notes:
+
+
   When Bitcoin Core is not running, this app now says so and waits, instead
-  of starting the pool and letting it restart forever. A stopped node leaves
-  its IPC socket file behind, which used to look like a working node, and
-  the pool could only report a bare "Connection refused". The check now
-  opens the socket rather than just looking for it, and points at the
-  Bitcoin Node app's own log for the reason.
+  of starting the pool and letting it restart forever.
 
 
   Previous Stratum V2 Solo Pool 2.1.1 release notes:
 
 
-  The dashboard shows everything needed to set up a miner in one place: a
-  Connect a Miner panel with the host, the port and the SV2 authority public
-  key, and a button to copy the key.
-
-
-  Its colours now follow the chain your node is on, so a testnet dashboard
-  cannot be mistaken for a mainnet one: Bitcoin orange for mainnet, blue for
-  testnet, magenta for signet, grey for regtest. A fiat value is no longer
-  shown off mainnet, where test coins have no market value.
+  The dashboard shows the host, the port and the SV2 authority public key
+  together in a Connect a Miner panel, and its colours follow the chain your
+  node is on, so a testnet dashboard cannot be mistaken for a mainnet one.
 
 
   Previous Stratum V2 Solo Pool 2.1.0 release notes:
 
 
-  The port your miners connect to can now be changed, under App settings,
-  Advanced, Environment variables. It stays 3333 unless you set it.
-
-
-  Previous Stratum V2 Solo Pool 2.0.0 release notes:
-
-
-  This app now mines on the Bitcoin Node app you already run, instead of
-  syncing a second copy of the blockchain. Turn on Settings, Interfaces, IPC
-  Mining Interface in the Bitcoin Node app and this app connects to it.
+  The port your miners connect to can now be changed. It stays 3333 unless
+  you set it.
 
 
 # Lets the payout address be set from the app's settings in umbrelOS, so nobody has to
@@ -104,6 +101,16 @@ environment:
       The address paid when a miner's username carries no valid address of its own. It must match the chain your Bitcoin Node app is running: bc1 on mainnet, tb1 on testnet4. A block found while this is wrong pays whoever controls that address and cannot be undone. The pool will not start until it is set.
   # The host port miners connect to. umbrelOS cannot put a setting into 'ports:', so
   # exports.sh reads the saved value and Compose interpolates it; see that file.
+  # The coinbase tag. SRI writes it as Sv2/<this>//, so the value is just the name and
+  # must not repeat Sv2. The pool entrypoint enforces the length, since an over-long tag
+  # is only rejected later, when a miner opens a channel.
+  - name: POOL_SIGNATURE
+    services:
+      - pool
+    default: "Solo"
+    note: >-
+      Text written into the coinbase of any block this pool finds, so your name is on it. Put just the name here: it appears on the chain as Sv2/your-name/, because the Stratum V2 library adds the Sv2 prefix itself. Keep it to 32 characters or fewer, or the pool will not start; the coinbase has only 100 bytes to share with the block height and the miner's own tag.
+
   - name: POOL_STRATUM_PORT
     services:
       - pool

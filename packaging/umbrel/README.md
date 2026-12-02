@@ -327,6 +327,31 @@ The dashboard serves the same icon as its own favicon. That needed the same cont
 care: the dashboard sends `nosniff` too, so `contentType()` in `dashboard/server.js` has to
 return `image/svg+xml` for it rather than falling through to `text/html`.
 
+## The coinbase tag
+
+`POOL_SIGNATURE` is settable from the app's settings like the payout address, and needs no
+`exports.sh` trick, because it is an ordinary environment variable on the `pool` service
+rather than a published port.
+
+Two things the entrypoint does with it before the pool starts, both because the cost of
+getting it wrong is a permanent record in a block:
+
+- **It strips a leading `Sv2/`.** The library writes the tag as `Sv2/<pool>/<miner>/`
+  itself, so a value of `Sv2/CraigD` would reach the chain as `Sv2/Sv2/CraigD/`. That is
+  the obvious thing to type when someone is told the tag "looks like `Sv2/CraigD`", so the
+  prefix is removed and the substitution is logged rather than silently written twice.
+- **It refuses a tag over 32 characters.** `MAX_SCRIPT_SIG_SIZE` is 100 bytes, shared with
+  the template's coinbase prefix, the `OP_PUSHBYTES` opcodes, the `Sv2///` wrapper, the
+  miner's own tag and the extranonce. SRI does not reject an over-long tag at startup: it
+  fails in `fits_script_sig_budget` when a miner opens a channel, returning
+  `ScriptSigSizeTooLarge`, so the pool looks healthy while every miner is turned away. 32
+  leaves room for a full extranonce and a miner tag.
+
+Both were verified against `dash`, the shell in the pool image, with the guard extracted
+verbatim from the compose file: the default, a plain name, the three spellings of a
+`Sv2/` prefix, exactly 32 characters, 33, and a prefixed value that is still too long
+after stripping.
+
 ## The payout address
 
 The manifest declares `POOL_PAYOUT_ADDRESS` as a user-editable environment variable, so

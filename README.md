@@ -328,7 +328,28 @@ docker compose -f compose.testnet4.yaml --profile pool --profile dashboard up -d
 
 Once synced, point a miner at port `3334` with a `tb1` address as its username. When the
 pool logs `Block Found`, confirm on mempool.space/testnet4 that the block is in the
-chain, pays that address and carries your `POOL_SIGNATURE` followed by `testnet4`.
+chain, pays that address and carries your `POOL_SIGNATURE` followed by `testnet4`,
+written as `Sv2/<signature> testnet4/` (see "Your name in the coinbase" below).
+
+### Your name in the coinbase
+
+`POOL_SIGNATURE` is written into the coinbase of any block this pool finds. The Stratum V2
+library assembles the tag itself, as
+
+```
+Sv2/<pool signature>/<miner tag>/
+```
+
+so the value is **just the name**: set `CraigD` and the chain shows `Sv2/CraigD/`. Do not
+write `Sv2/CraigD`, or it reaches the chain as `Sv2/Sv2/CraigD/`. The Umbrel package strips
+a leading `Sv2/` and says so in its log; the standalone stack passes the value through
+unchanged, so get it right here.
+
+Keep it to 32 characters or fewer. A coinbase `scriptSig` may hold only 100 bytes, shared
+with the block height, this tag and the extranonce, and SRI refuses an over-long one with
+`ScriptSigSizeTooLarge` — not at startup, but later, when a miner opens a channel, which
+looks like the miner being rejected for no reason. The Umbrel package checks the length
+before the pool starts for exactly that reason.
 
 ## Docker Desktop (Windows and macOS)
 
