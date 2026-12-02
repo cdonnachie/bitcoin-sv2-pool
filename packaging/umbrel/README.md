@@ -275,13 +275,22 @@ let the pool start when:
 - its Bitcoin Core serves no IPC schema the pool understands;
 - the chain Core reports disagrees with what the dependency exported;
 - it is still in initial block download, since mining on a tip the network has moved past
-  wastes every share.
+  wastes every share — **except on regtest**, see below.
 
 Every one of those is fixed in the Bitcoin Node app rather than this one, so **none of them
 is treated as fatal**: the check logs what it is waiting for, repeats every 15 seconds, and
 the pool starts by itself once the node is ready. Only a broken install — a missing
 `BITCOIN_RPC_HOST` or `BITCOIN_RPC_USER`, meaning the dependency was never wired up — exits
 non-zero.
+
+Initial block download is not waited for on **regtest**. Core reports
+`initialblockdownload` until the chain has blocks, and a fresh regtest has none until
+something mines them — which is the pool's job. Gating on it there deadlocks: the pool
+waits for blocks only the pool can produce. 2.2.1 did exactly that, reporting
+`still syncing (0.00%, block 0 of about 0)` forever. Every other chain is a real one whose
+tip is worth waiting for, so the check still applies there. Verified both ways against a
+node reporting a fresh chain with `initialblockdownload: true`: regtest starts the pool,
+testnet4 waits.
 
 A real connection to the socket is the authoritative test, deliberately. `APP_BITCOIN_IPC_ENABLED`
 is fixed when umbreld renders the compose file, so it can only ever *explain* a missing

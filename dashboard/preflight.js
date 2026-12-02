@@ -157,7 +157,11 @@ async function check() {
     };
   }
 
-  if (chainInfo.initialblockdownload) {
+  // regtest has no network to fall behind, and Core reports initialblockdownload until the
+  // chain has blocks. A fresh regtest has none until something mines them -- which is what
+  // this pool is for -- so gating on it there deadlocks: the pool waits for blocks that
+  // only the pool can produce. Every other chain is a real one worth waiting for.
+  if (chainInfo.initialblockdownload && network !== "regtest") {
     const progress = (Number(chainInfo.verificationprogress || 0) * 100).toFixed(2);
     return {
       blocked:
