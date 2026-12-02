@@ -1,0 +1,17 @@
+version: 2
+updates:
+  # Only the workflow actions and the dashboard's one dependency are tracked here.
+  # The pool and node images are pinned by digest on purpose and are checked instead by
+  # scripts/check-pool-image.sh and the weekly upstream workflow.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: "CI"
+  - package-ecosystem: npm
+    directory: /dashboard
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: "Dashboard"

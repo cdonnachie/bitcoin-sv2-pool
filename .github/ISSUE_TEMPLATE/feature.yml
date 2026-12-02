@@ -1,0 +1,27 @@
+name: Idea or request
+description: Suggest something the stack should do
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do
+      description: The situation you are in, rather than the solution you have in mind.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help
+    validations:
+      required: true
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: Scope
+      description: |
+        This project is software for running your own solo pool. It is not a hosted pool
+        and does not intend to become one.
+      options:
+        - label: This is about self-hosting the stack, not about a public pool service
+          required: true

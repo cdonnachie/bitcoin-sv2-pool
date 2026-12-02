@@ -1,0 +1,83 @@
+name: Something is not working
+description: The stack does not start, a miner will not connect, or the dashboard is wrong
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please do not paste your `.env` or the contents of your pool key file
+        (`POOL_ENV_FILE`). Payout addresses are fine; the secret key is not.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you expected, and what happened instead.
+    validations:
+      required: true
+  - type: dropdown
+    id: part
+    attributes:
+      label: Which part
+      options:
+        - Bitcoin node
+        - Pool (miners connecting, shares, blocks)
+        - Dashboard (sign-in, charts, worker data)
+        - Setup or upgrade
+        - Not sure
+    validations:
+      required: true
+  - type: dropdown
+    id: network
+    attributes:
+      label: Network
+      options: [mainnet, testnet4, regtest]
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics
+      description: |
+        Output of these three commands. They print versions, container state and the last
+        log lines, which is almost always enough to find the problem.
+      value: |
+        <details><summary>docker compose ps</summary>
+
+        ```
+        $ docker version --format '{{.Server.Version}}'; uname -sm
+        $ docker compose ps -a
+
+        ```
+
+        </details>
+
+        <details><summary>Logs</summary>
+
+        ```
+        $ docker compose logs --tail 50 bitcoin-node pool dashboard
+
+        ```
+
+        </details>
+      render: markdown
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The release tag, or `git rev-parse --short HEAD` if you track main.
+    validations:
+      required: true
+  - type: input
+    id: host
+    attributes:
+      label: Host
+      description: "OS and architecture, for example: Debian 12 on x86_64, Raspberry Pi 5 (arm64), Docker Desktop on Windows"
+    validations:
+      required: true
+  - type: input
+    id: miners
+    attributes:
+      label: Miners
+      description: "For example: 3 x Bitaxe Gamma, AxeOS 2.4.0"

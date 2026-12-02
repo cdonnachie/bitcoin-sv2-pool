@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Question or help setting up
+    url: https://github.com/cdonnachie/bitcoin-sv2-pool/discussions
+    about: Ask here if nothing is broken and you just need a hand.
+  - name: Stratum V2 protocol and pool_sv2 itself
+    url: https://github.com/stratum-mining/sv2-apps/issues
+    about: Problems in the SRI pool rather than in this stack.
