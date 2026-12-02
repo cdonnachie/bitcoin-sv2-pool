@@ -277,11 +277,24 @@ let the pool start when:
 - it is still in initial block download, since mining on a tip the network has moved past
   wastes every share — **except on regtest**, see below.
 
-Every one of those is fixed in the Bitcoin Node app rather than this one, so **none of them
-is treated as fatal**: the check logs what it is waiting for, repeats every 15 seconds, and
-the pool starts by itself once the node is ready. Only a broken install — a missing
-`BITCOIN_RPC_HOST` or `BITCOIN_RPC_USER`, meaning the dependency was never wired up — exits
-non-zero.
+Every one of those is fixed in the Bitcoin Node app rather than this one, so none of them is
+treated as fatal straight away: the check logs what it is waiting for, repeats every 15
+seconds, and the pool starts by itself once the node is ready.
+
+**The wait is bounded, and has to be.** The pool depends on this one-shot through
+`service_completed_successfully`, so `docker compose up` does not return until preflight
+exits, and umbrelOS disables Stop, Restart *and Update* on an app whose start is still in
+flight. A preflight that waits forever therefore does not merely delay the app, it wedges
+it: the only remaining control is uninstall. 2.2.1 did exactly that on regtest, leaving an
+app that could not be stopped or updated — the fix for which was in the update it could not
+install. After `PREFLIGHT_DEADLINE_SECONDS` (five minutes by default) it gives up and exits
+non-zero, so `compose up` fails cleanly and the app lands in a state the user can act on.
+
+A broken install — a missing `BITCOIN_RPC_HOST` or `BITCOIN_RPC_USER`, meaning the
+dependency was never wired up — still exits immediately.
+
+The general lesson is worth keeping: anything a compose dependency waits on is holding the
+app's whole lifecycle open, not just its own container.
 
 Initial block download is not waited for on **regtest**. Core reports
 `initialblockdownload` until the chain has blocks, and a fresh regtest has none until

@@ -11,8 +11,11 @@
 //      a pool built on a stale tip mines blocks the network has already moved past.
 //
 // Every one of those is fixed in the Bitcoin Node app rather than in this one, so none of
-// them is treated as fatal: the check waits and says what it is waiting for, and the pool
-// starts by itself once the node is ready. Only a broken install exits non-zero.
+// them is treated as fatal straight away: the check waits and says what it is waiting for,
+// and the pool starts by itself once the node is ready. The wait is bounded, though. The
+// pool depends on this one-shot completing, so `docker compose up` blocks until it exits,
+// and umbrelOS disables Stop, Restart and Update on an app whose start has not returned.
+// An unbounded wait therefore wedges the app rather than merely delaying it.
 //
 // On success it writes the derived settings to a file the pool sources at start.
 
@@ -45,6 +48,13 @@ const dataMount = process.env.BITCOIN_DATA_MOUNT || "/bitcoin";
 const socketPath = path.join(dataMount, process.env.BITCOIN_IPC_SOCKET_RELATIVE_PATH || "node.sock");
 const outputFile = process.env.PREFLIGHT_OUTPUT || "/keys/ipc.env";
 const retrySeconds = Number(process.env.PREFLIGHT_RETRY_SECONDS || 15);
+// The pool waits on this one-shot through `service_completed_successfully`, so
+// `docker compose up` does not return until it exits -- and umbrelOS disables every
+// control on an app whose start is still in flight. Waiting indefinitely therefore wedges
+// the app: no Stop, no Restart, no Update, nothing but a reinstall. Give up after this
+// long instead, so a node that is never going to be ready leaves the app merely failed,
+// which is a state the user can act on.
+const deadlineSeconds = Number(process.env.PREFLIGHT_DEADLINE_SECONDS || 300);
 
 const rpcHost = required("BITCOIN_RPC_HOST");
 const rpcPort = Number(process.env.BITCOIN_RPC_PORT || 8332);
@@ -213,6 +223,7 @@ const sleep = (seconds) => new Promise((resolve) => setTimeout(resolve, seconds 
 async function main() {
   let lastBlocked = null;
   let attempts = 0;
+  const giveUpAt = Date.now() + deadlineSeconds * 1000;
 
   for (;;) {
     const result = await check();
@@ -245,6 +256,15 @@ async function main() {
       attempts = 0;
     } else if (attempts % Math.max(1, Math.round(240 / retrySeconds)) === 0) {
       console.error(`Preflight: still waiting -- ${result.blocked.split("\n")[0]}`);
+    }
+
+    if (Date.now() + retrySeconds * 1000 >= giveUpAt) {
+      console.error(
+        `Preflight: giving up after ${deadlineSeconds >= 120 ? Math.round(deadlineSeconds / 60) + " minutes" : deadlineSeconds + " seconds"}.\n` +
+          "  The app is left stopped rather than stuck starting, because umbrelOS cannot offer Stop,\n" +
+          "  Restart or Update while a start is still running. Fix the cause above and start the app again.",
+      );
+      process.exit(1);
     }
 
     await sleep(retrySeconds);
