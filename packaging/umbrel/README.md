@@ -91,15 +91,20 @@ the main README.
 
 ## Image versions
 
-The three `ghcr.io/cdonnachie/bitcoin-sv2-pool-*` images are referenced by version tag.
-Before publishing the store, pin them by digest, the way `pool_sv2` already is here:
+The three `ghcr.io/cdonnachie/bitcoin-sv2-*` images are pinned by digest as well as
+tagged, the way `pool_sv2` is, so an install gets exactly the images that were tested
+rather than whatever the tag points at later.
+
+When publishing a new version, rebuild, then read the new manifest digests and update
+both this file and `version:` in `umbrel-app.yml`, which is what umbrelOS shows and
+uses to offer updates:
 
 ```bash
-docker buildx imagetools inspect ghcr.io/cdonnachie/bitcoin-sv2-dashboard:1.0.0
+docker buildx imagetools inspect ghcr.io/cdonnachie/bitcoin-sv2-dashboard:<tag> --format '{{.Manifest.Digest}}'
 ```
 
-Keep `version:` in `umbrel-app.yml` in step with those tags, since that is what umbrelOS
-shows and uses to offer updates.
+Pin the multi-arch manifest digest, not a per-platform one, or arm64 hosts will fail to
+pull.
 
 ## Start9
 

@@ -26,7 +26,7 @@ services:
   # gets its block templates over Core's mining IPC socket (-ipcbind), which that app
   # does not enable, and it needs the data directory read-write to submit a solved block.
   node:
-    image: ghcr.io/cdonnachie/bitcoin-sv2-core:1.0.0
+    image: ghcr.io/cdonnachie/bitcoin-sv2-core:1.0.0@sha256:04c70da672db88f84de0d91e398921eae85287d96727030ab4ad7bfcc82da53f
     restart: unless-stopped
     stop_grace_period: 10m
     command:
@@ -51,7 +51,7 @@ services:
   # Generates the SV2 authority key pair on first start and keeps it afterwards. Miners
   # are configured with the public key, which the dashboard shows under Settings.
   keygen:
-    image: ghcr.io/cdonnachie/bitcoin-sv2-keygen:1.0.0
+    image: ghcr.io/cdonnachie/bitcoin-sv2-keygen:1.0.0@sha256:d4eea01c50c3ac0dbe1571e017ab3e9c5db3aacbedc697a8980ed92f2be8df3d
     restart: "no"
     entrypoint:
       - sh
@@ -108,7 +108,7 @@ services:
       - "3333:3333"
 
   dashboard:
-    image: ghcr.io/cdonnachie/bitcoin-sv2-dashboard:1.0.0
+    image: ghcr.io/cdonnachie/bitcoin-sv2-dashboard:1.0.0@sha256:69855ab3c62eff810727bbd7492e3ac6be54bd15aa8032352f0e39c53e5851e2
     restart: unless-stopped
     depends_on:
       node:
