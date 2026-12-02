@@ -1,34 +1,25 @@
 # Screenshots for the README
 
-The dashboard is the main reason someone would pick this over another solo stack, and
-right now nobody can see it without installing it. This is the one thing that cannot be
-produced from the repository itself.
-
-## What to capture
-
 | File | Shot |
 | --- | --- |
-| `dashboard.png` | The main page with at least one miner connected: sync status, next block reward and odds, per-worker hashrate. |
-| `worker.png` | A single worker's page, showing the share history and best share. |
+| `dashboard.png` | The main page: sync status, next block reward and odds, per-worker hashrate, and the Connect a Miner panel. |
+| `worker.png` | A single worker's page: hashrate history and every share plotted against the share target. |
 
-Full window, light or dark — whichever the dashboard looks better in — and at least
-1400px wide so it stays readable on GitHub.
+Both were taken on 2 December 2026 from a real install: umbrelOS 2.0.1 mining **testnet4**
+against the Bitcoin Node app, with one Bitaxe connected at about 1.1 TH/s and 700 shares
+behind it. 1538px wide.
 
-## Before publishing them
+Capture them with a miner actually connected. Several panels say nothing without one —
+the odds line (`1 in 102.87 per day`) needs a hashrate to divide by, the share-difficulty
+scatter needs shares, and the history charts are empty. An idle dashboard undersells the
+thing it is meant to show.
+
+## Before publishing a new one
 
 - **Use testnet4 or regtest**, or redact. A mainnet screenshot shows real payout
-  addresses, and pairs them with your hashrate and your uptime.
-- Check the corners for anything else: hostnames, tailnet names, browser tabs,
-  bookmarks, a fiat balance you would rather not share.
-- The Pool Workers panel shows each worker's payout address. That is the panel worth
-  looking at twice.
-
-## Then add them to the README
-
-Put this just under the bullet list at the top of `README.md`:
-
-```markdown
-![The dashboard](docs/images/dashboard.png)
-```
-
-Keep the alt text descriptive; it is what screen readers and a failed image load show.
+  addresses and pairs them with your hashrate and uptime. The address in the current
+  shots is a testnet throwaway whose key was never kept.
+- The worker page and the Pool Workers panel both show a payout address in full. Those
+  are the two worth looking at twice.
+- Check the corners for anything else: hostnames, tailnet names, browser tabs, bookmarks.
+- The authority **public** key is safe to show. It is what miners are configured with.

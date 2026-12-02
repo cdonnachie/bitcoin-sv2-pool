@@ -8,6 +8,10 @@ A self-hosted solo mining stack for Stratum V2 miners such as the Bitaxe:
 - a **dashboard**: sync status, next block reward and odds, per-worker hashrate,
   payouts, individual shares and their difficulty, with lifetime history.
 
+![The dashboard: chain synchronisation at 100%, pool hashrate, the next block's reward
+and odds, and the host, port and authority key a miner connects
+with.](docs/images/dashboard.png)
+
 Everything runs in Docker Compose. Linux is the intended host; see
 [Docker Desktop](#docker-desktop-windows-and-macos) for Windows and macOS.
 
@@ -141,6 +145,13 @@ colours, lifted to accent strength since theirs are badge backgrounds:
 
 Until the chain is known the accent is a neutral slate, so a dashboard never wears
 mainnet's orange before it has confirmed it is on mainnet.
+
+Each worker has its own page, reached from the Pool Workers panel. It plots every share
+against the pool's share target and marks the best one, which on a solo pool is the only
+real measure of how close you have come.
+
+![A worker's page: hashrate history, and every share plotted by difficulty against the
+share target, with the best share marked.](docs/images/worker.png)
 
 #### Who gets paid
 
