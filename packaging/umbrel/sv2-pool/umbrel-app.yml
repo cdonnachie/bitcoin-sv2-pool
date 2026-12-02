@@ -4,7 +4,7 @@ storage:
   dataRoot: data
 category: bitcoin
 name: Stratum V2 Solo Pool
-version: "2.0.0"
+version: "2.1.0"
 tagline: Solo mine to your own address with a Stratum V2 pool
 description: >-
   A solo mining pool for Stratum V2 miners such as the Bitaxe, built on the Bitcoin
@@ -54,26 +54,33 @@ defaultPassword: ""
 submitter: cdonnachie
 submission: https://github.com/cdonnachie/bitcoin-sv2-pool
 releaseNotes: >-
-  This app now mines on the Bitcoin Node app you already run, instead of syncing
-  a second copy of the blockchain. It needs about 33 GB less disk, starts in
-  minutes rather than after a full sync, and follows whatever chain your node is
-  set to, so the chain setting has been removed from this app.
+  The port your miners connect to can now be changed, under App settings,
+  Advanced, Environment variables. It stays 3333 unless you set it, and is
+  only worth changing if another app on your Umbrel already uses that port,
+  such as Bleskomat Server. Stratum V2 UI does not clash with it: its miners
+  connect on 34255.
 
 
-  Turn on Settings, Interfaces, IPC Mining Interface in the Bitcoin Node app and
-  this app connects to it. It checks your node before the pool starts: if the
-  interface is off, the node is still syncing, or its Bitcoin Core is too old for
-  the mining interface, the app waits and says exactly which one it is, then
-  starts on its own once the node is ready.
+  Previous Stratum V2 Solo Pool 2.0.0 release notes:
 
 
-  It also reads the mining interface version from your running node rather than
-  assuming one, so changing Bitcoin Core version no longer breaks it, and the
-  dashboard now has an icon.
+  This app now mines on the Bitcoin Node app you already run, instead of
+  syncing a second copy of the blockchain. It needs about 33 GB less disk,
+  starts in minutes rather than after a full sync, and follows whatever chain
+  your node is set to, so the chain setting has been removed from this app.
 
 
-  After updating you can delete this app's old blockchain copy to reclaim the
-  space, under Files, in app-data, sv2-pool, data, bitcoin.
+  Turn on Settings, Interfaces, IPC Mining Interface in the Bitcoin Node app
+  and this app connects to it. It checks your node before the pool starts: if
+  the interface is off, the node is still syncing, or its Bitcoin Core is too
+  old for the mining interface, the app waits and says exactly which one it
+  is, then starts on its own once the node is ready.
+
+
+  It also reads the mining interface version from your running node rather
+  than assuming one, so changing Bitcoin Core version no longer breaks it,
+  and the dashboard now has an icon.
+
 
 # Lets the payout address be set from the app's settings in umbrelOS, so nobody has to
 # SSH in and edit the compose file. umbrelOS versions without this ignore the field and
@@ -86,3 +93,11 @@ environment:
       - dashboard
     note: >-
       The address paid when a miner's username carries no valid address of its own. It must match the chain your Bitcoin Node app is running: bc1 on mainnet, tb1 on testnet4. A block found while this is wrong pays whoever controls that address and cannot be undone. The pool will not start until it is set.
+  # The host port miners connect to. umbrelOS cannot put a setting into 'ports:', so
+  # exports.sh reads the saved value and Compose interpolates it; see that file.
+  - name: POOL_STRATUM_PORT
+    services:
+      - pool
+    default: "3333"
+    note: >-
+      The port your miners connect to. Change it only if something else on your Umbrel already uses 3333, such as Bleskomat Server. Restart this app after changing it, and point your miners at the new port. Stratum V2 UI does not conflict: its miners connect on 34255.

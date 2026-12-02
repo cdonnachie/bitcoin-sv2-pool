@@ -135,7 +135,12 @@ services:
       - ${APP_DATA_DIR}/data/pool:/keys
       - ${APP_DATA_DIR}/data/pool-logs:/logs
     ports:
-      - "3333:3333"
+      # The host port is the one miners connect to, and it is set in App settings as
+      # POOL_STRATUM_PORT. umbrelOS can only put a setting into a service's environment,
+      # never into `ports:`, so exports.sh reads the saved value and exports it for Compose
+      # to interpolate here. The container side stays 3333 whatever happens, so if that
+      # lookup ever falls back the two cannot end up disagreeing.
+      - "${APP_SV2_POOL_STRATUM_PORT:-3333}:3333"
 
   dashboard:
     image: ghcr.io/cdonnachie/bitcoin-sv2-dashboard:1.1.0@sha256:0174e8867c68194cbc971c73d284a969e64139cd1b3eb7934c0816f6ec40a360

@@ -11,6 +11,7 @@ your-repo/
   sv2-pool/
     umbrel-app.yml
     docker-compose.yml
+    exports.sh
     icon.svg
 ```
 
@@ -54,7 +55,11 @@ and the images this manifest references:
 - every container in this app runs as root, so umbreld's root-owned bind sources (see
   "The bundled node could never write its own data directory") are not a problem here;
 - against a node reached over IPC the pool loads the authority key and receives block
-  templates — on testnet4 at minimum difficulty (`n_bits 0x1d00ffff`).
+  templates — on testnet4 at minimum difficulty (`n_bits 0x1d00ffff`);
+- `exports.sh` resolves `POOL_STRATUM_PORT` against the real `yq`, and falls back to 3333
+  for a missing file, an empty file, no `environment` key, a non-numeric value and an
+  out-of-range value; the compose file then publishes that port while the container side
+  stays 3333.
 
 Still **unverified**:
 
@@ -104,12 +109,56 @@ the read after the write, which is all it can actually do.
 
 ### Host ports
 
-Port 3333 is published, because miners have to reach it. No official Umbrel app
-publishes 3333 on the host; `bleskomat-server` uses it as its own web UI port, so avoid
-installing both.
+Port 3333 is published by default, because miners have to reach it, and since 2.1.0 the
+host side is settable — see "Making the miner port settable" below. `bleskomat-server`
+uses 3333 as its own web UI port, which is the case the setting exists for.
+
+Umbrel's **Stratum V2 UI** app does *not* clash with it, despite also being an SV2 app:
+its README and `server/src/docker.ts` put SV1 miners on **34255**, the JDC on 34265 and
+monitoring on 9091/9092. Its only 3333s are the addresses of remote pools in its bundled
+pool list.
 
 Nothing else is published. Since 2.0.0 this app runs no Bitcoin Core of its own, so the
 old conflict with the Bitcoin Node app over port 8333 cannot arise.
+
+### Making the miner port settable
+
+umbrelOS has no native way to let a user set a published port. A declared `environment`
+variable is injected into a service's **environment**
+(`regenerateUserSettingsCompose()` only ever writes `environment:` and `volumes:`), while
+a published port lives in `ports:`, which Docker Compose fills by interpolating the
+**shell** environment. The two never meet.
+
+`exports.sh` bridges them. umbreld's app script sources every app's `exports.sh` — the
+app's own included — before it runs `docker compose`, and runs compose in that same shell
+with no `--env-file`, so anything exported there is what `ports:` interpolates. The
+`POOL_STRATUM_PORT` the user saves lands in `app-data/sv2-pool/settings.yml` as
+
+```yaml
+environment:
+  - name: POOL_STRATUM_PORT
+    value: "3334"
+```
+
+which `exports.sh` reads with `yq` (a dependency the app script already requires) and
+re-exports as `APP_SV2_POOL_STRATUM_PORT`.
+
+Two deliberate choices make that safe. The layout of `settings.yml` is umbreld's own and
+undocumented, so every step is guarded and **any** surprise falls back to 3333 rather than
+failing the app — verified against the real `yq` for a missing file, an empty file, no
+`environment` key, a non-numeric value and an out-of-range value. And the *container* side
+of the mapping stays 3333 unconditionally, so a fallback cannot leave the published port
+and the listening port disagreeing. Only the host side varies:
+
+```yaml
+ports:
+  - "${APP_SV2_POOL_STRATUM_PORT:-3333}:3333"
+```
+
+The same variable is also injected into the `pool` container's environment, because
+umbrelOS always does that for a declared variable. Nothing reads it there.
+
+Changing it needs a restart of the app, since `exports.sh` is sourced at start.
 
 ## Why it uses the Bitcoin Node app
 
