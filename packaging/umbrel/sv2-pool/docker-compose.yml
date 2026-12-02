@@ -168,6 +168,49 @@ services:
       # lookup ever falls back the two cannot end up disagreeing.
       - "${APP_SV2_POOL_STRATUM_PORT:-3333}:3333"
 
+  # Scrapes the pool's own Prometheus endpoint so Grafana has something to query. Grafana
+  # cannot read a /metrics page itself -- its Prometheus data source talks to a Prometheus
+  # server's API -- and umbrelOS has no Prometheus app, so the pool ships its own.
+  #
+  # Nothing is published to the host. Every Umbrel app shares the external
+  # umbrel_main_network, so the Grafana app reaches this at
+  # http://sv2-pool_prometheus_1:9090 by name. See the packaging README.
+  prometheus:
+    image: prom/prometheus:v3.1.0@sha256:6559acbd5d770b15bb3c954629ce190ac3cbbdb2b7f1c30f0385c4e05104e218
+    restart: unless-stopped
+    # The image runs as nobody (65534), but umbreld pre-creates every bind source under the
+    # app's data root as root, so nobody cannot write its own database. Running as root is
+    # what the rest of this app already does; see "The bundled node could never write its
+    # own data directory" in the packaging README for the same bug found the hard way.
+    user: "0:0"
+    depends_on:
+      pool:
+        condition: service_started
+    # The config is written at start rather than shipped as a file, because a file bind
+    # mount here would be created as a directory by Docker if it were ever missing -- the
+    # same failure that broke the authority key pair in 1.0.0.
+    entrypoint:
+      - sh
+      - -c
+      - |
+        set -e
+        {
+          echo "global:"
+          echo "  scrape_interval: 15s"
+          echo "scrape_configs:"
+          echo "  - job_name: sv2-pool"
+          echo "    static_configs:"
+          echo "      - targets: ['pool:9090']"
+        } > /etc/prometheus/prometheus.yml
+        exec /bin/prometheus \
+          --config.file=/etc/prometheus/prometheus.yml \
+          --storage.tsdb.path=/prometheus \
+          --storage.tsdb.retention.time=90d \
+          --storage.tsdb.retention.size=512MB \
+          --web.listen-address=0.0.0.0:9090
+    volumes:
+      - ${APP_DATA_DIR}/data/prometheus:/prometheus
+
   dashboard:
     image: ghcr.io/cdonnachie/bitcoin-sv2-dashboard:1.2.1@sha256:d3073ef5ad48d61b991ce5b9db75da50e8e474d93cce5055b6ba578b154c5260
     restart: unless-stopped

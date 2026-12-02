@@ -43,10 +43,10 @@ port: 8080
 # served from GitHub Pages because raw.githubusercontent.com returns every file
 # as text/plain with nosniff, which no browser will render as an image.
 icon: https://cdonnachie.github.io/sv2-app-store/sv2-pool/icon.svg
-# Shown next to the Install button. Just the container images and the dashboard's
-# own history now: the blockchain belongs to the Bitcoin Node app, which this app
-# reads rather than keeping a second copy of.
-installSize: 1500000000
+# Shown next to the Install button. The container images, the dashboard's own
+# history and Prometheus's metrics database: the blockchain belongs to the Bitcoin
+# Node app, which this app reads rather than keeping a second copy of.
+installSize: 2000000000
 gallery: []
 # Home-screen widgets. umbreld fetches `endpoint` itself, server side: the hostname is a
 # compose service name, which it resolves to that container's IP, and it sends no session
@@ -94,10 +94,21 @@ defaultPassword: ""
 submitter: cdonnachie
 submission: https://github.com/cdonnachie/bitcoin-sv2-pool
 releaseNotes: >-
-  You can now set the text written into the coinbase of any block this pool
-  finds, under App settings, Advanced, Environment variables. Put just your
-  name: it appears on the chain as Sv2/your-name/, because the Stratum V2
-  library adds the Sv2 prefix itself. The default is Solo.
+  Two home screen widgets: one for hashrate, workers and shares, and one for
+  the next block's reward. Add them from the widget picker on your home
+  screen.
+
+
+  The pool's metrics are now recorded, so you can chart them in the Grafana
+  app. Add a Prometheus data source pointing at
+  http://sv2-pool_prometheus_1:9090 and import the dashboard from the
+  project's packaging/grafana folder.
+
+
+  You can also now set the text written into the coinbase of any block this
+  pool finds, and the currency the next block's reward is valued in. Put just
+  your name in the coinbase text: it reaches the chain as Sv2/your-name/,
+  because the Stratum V2 library adds the Sv2 prefix itself.
 
 
   Copying the authority key now works. The dashboard is served over plain
@@ -118,14 +129,7 @@ releaseNotes: >-
 
   The dashboard shows the host, the port and the SV2 authority public key
   together in a Connect a Miner panel, and its colours follow the chain your
-  node is on, so a testnet dashboard cannot be mistaken for a mainnet one.
-
-
-  Previous Stratum V2 Solo Pool 2.1.0 release notes:
-
-
-  The port your miners connect to can now be changed. It stays 3333 unless
-  you set it.
+  node is on.
 
 
 # Lets the payout address be set from the app's settings in umbrelOS, so nobody has to

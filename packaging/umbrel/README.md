@@ -365,6 +365,47 @@ Both endpoints degrade rather than fail: with no pool and no node reachable they
 return a valid widget showing `0 H/s` and `--`, because a widget that errors just shows
 umbrelOS's own failure state and says nothing useful.
 
+## Grafana
+
+`pool_sv2` serves Prometheus metrics on port 9090, but Grafana cannot use them directly:
+its Prometheus data source queries a Prometheus server's API, not a `/metrics` page, and
+umbrelOS has no Prometheus app. So this app runs its own, scraping `pool:9090` every 15
+seconds.
+
+Nothing is published to the host. Every Umbrel app's default network is
+`umbrel_main_network`, declared `external: true` in the fragment umbreld merges into every
+app, so the Grafana app reaches it by container name. In Grafana, add a Prometheus data
+source with the URL
+
+```
+http://sv2-pool_prometheus_1:9090
+```
+
+then import `packaging/grafana/sv2-pool.json` from this repository and pick that data
+source when prompted. The dashboard charts pool hashrate, hashrate per worker, shares per
+minute split by accepted and rejected, the reject ratio, blocks found and uptime.
+
+Two details that matter in the compose file:
+
+- **It runs as root.** `prom/prometheus` runs as `nobody` (65534), and umbreld pre-creates
+  every bind source under the app's data root as root, so `nobody` cannot write its own
+  database — the same failure that stopped the bundled Bitcoin Core from ever starting.
+- **The scrape config is written at start, not shipped as a file.** A file bind mount would
+  be created as a *directory* by Docker if it were ever missing, which is how 1.0.0 lost
+  its authority key pair.
+
+Retention is 90 days or 512 MB, whichever comes first. The metrics are few and cheap:
+roughly 5 MB a month.
+
+The metric names come from `stratum-apps/src/monitoring/prometheus_metrics.rs`:
+`sv2_server_hashrate_total`, `sv2_server_channel_hashrate`, `sv2_server_channels`,
+`sv2_clients_total`, `sv2_server_shares_accepted_total`, `sv2_server_shares_rejected_total`,
+`sv2_server_blocks_found_total` and `sv2_uptime_seconds`.
+
+Verified by running this exact service against a stub serving those metric names with the
+content type `pool_sv2` uses: the target came up healthy, every query the dashboard runs
+returned a value, and the database was written to the bind mount.
+
 ## The coinbase tag
 
 `POOL_SIGNATURE` is settable from the app's settings like the payout address, and needs no
