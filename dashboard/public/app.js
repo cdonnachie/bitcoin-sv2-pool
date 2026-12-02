@@ -188,16 +188,7 @@ function renderConnect(status) {
   const button = byId("copy-authority-key");
   button.hidden = !key;
   if (!key) return;
-  button.onclick = async () => {
-    try {
-      await navigator.clipboard.writeText(key);
-      button.textContent = "Copied";
-    } catch {
-      // Clipboard access needs a secure context; the key is on screen to copy by hand.
-      button.textContent = "Select it below";
-    }
-    setTimeout(() => { button.textContent = "Copy key"; }, 2000);
-  };
+  wireCopyButton(button, () => key, { label: "Copy key", valueElement: byId("connect-key") });
 }
 
 function renderTarget(mining, blockchain, channels, chain, totals) {

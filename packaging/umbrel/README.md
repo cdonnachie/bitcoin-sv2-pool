@@ -305,6 +305,24 @@ The same applies to `gallery:` entries: umbreld only rewrites bare filenames int
 gallery URLs when the store id is `umbrel-app-store`, so a community store has to give
 full URLs there too.
 
+### Copying the authority key over plain HTTP
+
+Umbrel serves this dashboard on a LAN address over plain HTTP, which is **not** a secure
+context, so `navigator.clipboard` is not merely blocked there — it does not exist, and
+every call throws. The Copy button's first version caught that and told people to select
+the text by hand, which is not copying.
+
+`public/clipboard.js` falls back to `document.execCommand("copy")`, which is deprecated
+but works in every browser and needs no secure context. Two things it depends on: the
+off-screen textarea must stay rendered (`display: none` or `visibility: hidden` cannot
+hold a selection, and the copy silently does nothing), and the call must happen inside a
+real user gesture, which a button's own click handler satisfies.
+
+Verified by hiding `navigator.clipboard` to reproduce the plain-HTTP case, clicking the
+button for real, and pasting back with Ctrl+V: the key arrived on the system clipboard
+intact. If copying is refused outright the value is left selected and the button says
+"Press Ctrl+C" rather than claiming success.
+
 The dashboard serves the same icon as its own favicon. That needed the same content-type
 care: the dashboard sends `nosniff` too, so `contentType()` in `dashboard/server.js` has to
 return `image/svg+xml` for it rather than falling through to `text/html`.

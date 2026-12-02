@@ -107,16 +107,9 @@ async function loadPoolKey() {
   if (!authorityPublicKey) return;
   document.getElementById("pool-key-value").textContent = authorityPublicKey;
   document.getElementById("pool-key-panel").hidden = false;
-  document.getElementById("copy-pool-key").addEventListener("click", async () => {
-    const button = document.getElementById("copy-pool-key");
-    try {
-      await navigator.clipboard.writeText(authorityPublicKey);
-      button.textContent = "Copied";
-    } catch {
-      // Clipboard access needs a secure context; the key is on screen to copy by hand.
-      button.textContent = "Select it above";
-    }
-    setTimeout(() => { button.textContent = "Copy"; }, 2000);
+  wireCopyButton(document.getElementById("copy-pool-key"), () => authorityPublicKey, {
+    label: "Copy",
+    valueElement: document.getElementById("pool-key-value"),
   });
 }
 
