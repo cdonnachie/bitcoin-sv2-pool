@@ -326,11 +326,12 @@ published at [cdonnachie/sv2-app-store](https://github.com/cdonnachie/sv2-app-st
 Add that URL under **App Store → Community App Stores** in umbrelOS to install it. The
 payout address is set from the app's own settings, so nothing needs editing over SSH.
 
-It bundles its own pruned Core so it works without changing another app's settings.
-Umbrel's Bitcoin Node app can now expose the mining IPC socket an SV2 pool needs, which
-would avoid a second chain; what that would take is written up in that directory's
-README. The package has been verified against umbreld's behaviour but not yet installed
-on real umbrelOS hardware.
+Unlike the standalone stack here, that package does not run its own Bitcoin Core: it
+mines on Umbrel's Bitcoin Node app over the mining IPC socket, so there is no second copy
+of the chain and no sync to wait through. The one thing to turn on there is **Settings →
+Interfaces → IPC Mining Interface**, and the app waits and says so until it is. Why it
+mounts that node's data directory read-write, and how it reads the Core version rather
+than assuming one, are written up in that directory's README.
 
 ## Development
 

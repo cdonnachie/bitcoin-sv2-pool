@@ -4,11 +4,11 @@ storage:
   dataRoot: data
 category: bitcoin
 name: Stratum V2 Solo Pool
-version: "1.0.1"
+version: "2.0.0"
 tagline: Solo mine to your own address with a Stratum V2 pool
 description: >-
-  A solo mining pool for Stratum V2 miners such as the Bitaxe, running entirely on
-  your own node.
+  A solo mining pool for Stratum V2 miners such as the Bitaxe, built on the Bitcoin
+  Node app you already run.
 
 
   Each miner is paid directly in the coinbase of any block it finds: the payout
@@ -20,19 +20,20 @@ description: >-
   per-worker hashrate, every share and its difficulty, and lifetime history.
 
 
-  After installing, set your payout address under App settings, Advanced,
-  Environment variables. The pool will not start until you do. The same screen
-  chooses the chain: testnet4 syncs in well under an hour and costs about 6 GB,
-  so you can prove the whole path works before committing to mainnet.
+  Two things to set up. In the Bitcoin Node app, turn on Settings, Interfaces, IPC
+  Mining Interface - that is what lets this app request block templates from your
+  node, and it needs Bitcoin Core v30.2 or newer. Then, in this app, set your payout
+  address under App settings, Advanced, Environment variables.
 
 
-  This app runs its own pruned Bitcoin Core so it works on its own, without
-  changing settings in the Bitcoin Node app. On mainnet allow about 35 GB of
-  free disk space: roughly 21 GB of pruned blocks, the chainstate, and the
-  container images.
+  The pool waits until your node is ready and says what it is waiting for in its
+  log, so you can set these in either order. It mines whichever chain your Bitcoin
+  Node app is set to, so your payout address has to match: bc1 on mainnet, tb1 on
+  testnet4.
 developer: cdonnachie
 website: https://github.com/cdonnachie/bitcoin-sv2-pool
-dependencies: []
+dependencies:
+  - bitcoin
 repo: https://github.com/cdonnachie/bitcoin-sv2-pool
 support: https://github.com/cdonnachie/bitcoin-sv2-pool/issues
 port: 8080
@@ -42,10 +43,10 @@ port: 8080
 # served from GitHub Pages because raw.githubusercontent.com returns every file
 # as text/plain with nosniff, which no browser will render as an image.
 icon: https://cdonnachie.github.io/sv2-app-store/sv2-pool/icon.svg
-# Shown next to the Install button. ~21 GB of pruned blocks (-prune=20000 MiB),
-# plus the chainstate and ~1 GB of container images. Without this the button
-# shows no size at all, and the first sign of too little disk is a failed pull.
-installSize: 35000000000
+# Shown next to the Install button. Just the container images and the dashboard's
+# own history now: the blockchain belongs to the Bitcoin Node app, which this app
+# reads rather than keeping a second copy of.
+installSize: 1500000000
 gallery: []
 path: ""
 defaultUsername: ""
@@ -53,32 +54,35 @@ defaultPassword: ""
 submitter: cdonnachie
 submission: https://github.com/cdonnachie/bitcoin-sv2-pool
 releaseNotes: >-
-  The chain is now a setting: pick mainnet or testnet4 under App settings,
-  Advanced, Environment variables. testnet4 syncs in well under an hour on
-  about 6 GB, which makes it the cheap way to prove the mining path end to
-  end. The app also has an icon now, and declares its install size so
-  umbrelOS shows it before you install.
+  This app now mines on the Bitcoin Node app you already run, instead of syncing
+  a second copy of the blockchain. It needs about 33 GB less disk, starts in
+  minutes rather than after a full sync, and follows whatever chain your node is
+  set to, so the chain setting has been removed from this app.
+
+
+  Turn on Settings, Interfaces, IPC Mining Interface in the Bitcoin Node app and
+  this app connects to it. It checks your node before the pool starts: if the
+  interface is off, the node is still syncing, or its Bitcoin Core is too old for
+  the mining interface, the app waits and says exactly which one it is, then
+  starts on its own once the node is ready.
+
+
+  It also reads the mining interface version from your running node rather than
+  assuming one, so changing Bitcoin Core version no longer breaks it, and the
+  dashboard now has an icon.
+
+
+  After updating you can delete this app's old blockchain copy to reclaim the
+  space, under Files, in app-data, sv2-pool, data, bitcoin.
 
 # Lets the payout address be set from the app's settings in umbrelOS, so nobody has to
 # SSH in and edit the compose file. umbrelOS versions without this ignore the field and
-# fall back to the literal in docker-compose.yml.
+# fall back to the literal in docker-compose.yml. The chain is deliberately not here:
+# it comes from the Bitcoin Node app, so the two cannot disagree.
 environment:
   - name: POOL_PAYOUT_ADDRESS
     services:
       - pool
       - dashboard
     note: >-
-      The address paid when a miner's username carries no valid address of its own. It must match the chain below: bc1 on mainnet, tb1 on testnet4. A block found while this is wrong pays whoever controls that address and cannot be undone. The pool will not start until it is set.
-  # The node, the pool and the dashboard all have to agree on the chain, so the single
-  # setting is injected into all three and each one derives what it needs from it.
-  - name: BITCOIN_NETWORK
-    services:
-      - node
-      - pool
-      - dashboard
-    default: mainnet
-    options:
-      - mainnet
-      - testnet4
-    note: >-
-      Which chain to mine. testnet4 syncs in well under an hour on about 6 GB and its coins are worthless, so it is the cheap way to prove the whole path end to end. Each chain keeps its own data, so switching back loses nothing. The payout address above has to match.
+      The address paid when a miner's username carries no valid address of its own. It must match the chain your Bitcoin Node app is running: bc1 on mainnet, tb1 on testnet4. A block found while this is wrong pays whoever controls that address and cannot be undone. The pool will not start until it is set.

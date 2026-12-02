@@ -30,10 +30,15 @@ const bitaxeHosts = (process.env.DASHBOARD_BITAXE_HOSTS || "")
   .split(",")
   .map((host) => host.trim())
   .filter(Boolean);
-// Bitcoin Core's default RPC port and cookie location for each supported chain.
+// Bitcoin Core's default RPC port and cookie location for each supported chain. These are
+// the defaults for a node this stack runs itself; a node reached over an explicit host,
+// port and rpcuser (Umbrel's Bitcoin Node app, which serves every chain on one port)
+// overrides both, and then only the chain's name is read from this map.
 const chains = {
   mainnet: { rpcPort: 8332, cookieFile: "/data/.cookie" },
+  testnet: { rpcPort: 18332, cookieFile: "/data/testnet3/.cookie" },
   testnet4: { rpcPort: 48332, cookieFile: "/data/testnet4/.cookie" },
+  signet: { rpcPort: 38332, cookieFile: "/data/signet/.cookie" },
   regtest: { rpcPort: 18443, cookieFile: "/data/regtest/.cookie" },
 };
 const networkName = process.env.DASHBOARD_NETWORK || "mainnet";
@@ -405,6 +410,9 @@ async function status() {
 function contentType(file) {
   if (file.endsWith(".css")) return "text/css; charset=utf-8";
   if (file.endsWith(".js")) return "application/javascript; charset=utf-8";
+  // The favicon has to carry its real type: responses go out with nosniff, so an SVG
+  // served as text/html is not rendered as an image by any browser.
+  if (file.endsWith(".svg")) return "image/svg+xml";
   return "text/html; charset=utf-8";
 }
 

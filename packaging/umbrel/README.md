@@ -11,10 +11,15 @@ your-repo/
   sv2-pool/
     umbrel-app.yml
     docker-compose.yml
+    icon.svg
 ```
 
 Then in umbrelOS: **Settings → App Store → Add community store**, and paste the
 repository URL.
+
+Note this package differs from the standalone `docker-compose.yml` at the repository
+root: on Umbrel the pool mines on the **Bitcoin Node app**, while the standalone stack
+runs its own Bitcoin Core. See "Why it uses the Bitcoin Node app" below.
 
 ## What has been verified, and what has not
 
@@ -24,11 +29,9 @@ the network:
 - adding the store by URL, the app listing, and installing from it;
 - the dashboard opening through Umbrel's own `app_proxy`, on the `APP_HOST`/`APP_PORT`
   the manifest declares;
-- `POOL_PAYOUT_ADDRESS` and `BITCOIN_NETWORK` appearing under App settings, Advanced,
-  Environment variables, with their notes;
-- the icon resolving — it has to be an absolute URL, see "The icon" below;
-- Bitcoin Core starting and beginning to sync, with the dashboard reading it over RPC
-  at `sv2-pool_node_1`.
+- `POOL_PAYOUT_ADDRESS` appearing under App settings, Advanced, Environment variables,
+  with its note;
+- the icon resolving — it has to be an absolute URL, see "The icon" below.
 
 Verified in a local environment built to match umbrelOS: the same forced container
 naming (umbreld rewrites every `container_name` to the old `<app-id>_<service>_1`
@@ -36,7 +39,8 @@ Compose v1 scheme), the same `APP_DATA_DIR` layout, the same fragments umbreld m
 in, the same `docker-compose.umbrel-user-settings.yml` it writes for saved settings,
 and the images this manifest references:
 
-- the compose file resolves after Umbrel's container-name patching;
+- the compose file resolves after Umbrel's container-name patching, and renders
+  correctly against the real values the Bitcoin Node app's `exports.sh` supplies;
 - `keygen` creates `data/pool/pool.env` as a *file* containing
   `POOL__AUTHORITY_PUBLIC_KEY` and `POOL__AUTHORITY_SECRET_KEY`, leaves it alone on
   later starts, and repairs an install where 1.0.0 left a directory in its place;
@@ -45,17 +49,43 @@ and the images this manifest references:
 - container DNS resolves both the `sv2-pool_node_1` form and plain service names;
 - the pool refuses to start while `POOL_PAYOUT_ADDRESS` is the placeholder, and says
   exactly where to set it;
-- on either chain the pool loads the authority key, reaches Core over the mining IPC
-  socket and receives block templates — on testnet4 at minimum difficulty
-  (`n_bits 0x1d00ffff`) through `/data/testnet4/node.sock`.
+- `preflight` reports each condition it can be blocked by, waits rather than failing, and
+  proceeds without a restart when the IPC socket appears while it is waiting;
+- every container in this app runs as root, so umbreld's root-owned bind sources (see
+  "The bundled node could never write its own data directory") are not a problem here;
+- against a node reached over IPC the pool loads the authority key and receives block
+  templates — on testnet4 at minimum difficulty (`n_bits 0x1d00ffff`).
 
 Still **unverified**:
 
+- [ ] this app running against the real Bitcoin Node app end to end — the 2.0.0 rewrite
+      is verified against that app's `exports.sh` and a stub node, not yet against the
+      app itself;
 - [ ] a real Bitaxe connecting on port 3333 and its shares appearing;
 - [ ] the update flow from one version of this store to the next;
 - [ ] an arm64 host such as Umbrel Home or a Pi — the images are multi-arch, but this
       app has only been exercised on amd64;
 - [ ] a block found and accepted by the network.
+
+### The bundled node could never write its own data directory
+
+Up to 1.0.1 this app ran its own Bitcoin Core, and on umbrelOS it never started on either
+chain:
+
+```
+sv2-pool_node_1 | Error: filesystem error: cannot create directories: Permission denied [/data/testnet4/wallets]
+```
+
+umbreld pre-creates every bind-mount source under an app's data root itself
+(`#ensureAppDataRootBindSources`, which calls `fse.ensureDir`), and umbreld runs as
+**root**, so `app-data/sv2-pool/data/bitcoin` is created root-owned. `bitcoin.Dockerfile`
+sets `USER bitcoin` (uid 1000), which then cannot create anything inside it. Umbrel's own
+Bitcoin Node app does not hit this because it mounts the data *root*, not a subdirectory
+of it.
+
+Every container in this app now runs as root, so the mismatch is gone. The standalone
+stack at the repository root is unaffected either way: it uses named volumes, which Docker
+creates with the image's own ownership.
 
 ### Why a file bind mount is not safe here
 
@@ -74,45 +104,107 @@ the read after the write, which is all it can actually do.
 
 ### Host ports
 
-Port 8333 is deliberately not published. Umbrel's Bitcoin Node app binds it, and
-publishing it here would make this app fail to start on any Umbrel that has that app
-installed. Solo mining needs only outbound peers, which work without it.
-
 Port 3333 is published, because miners have to reach it. No official Umbrel app
 publishes 3333 on the host; `bleskomat-server` uses it as its own web UI port, so avoid
 installing both.
 
-## Why it bundles its own Bitcoin Core
+Nothing else is published. Since 2.0.0 this app runs no Bitcoin Core of its own, so the
+old conflict with the Bitcoin Node app over port 8333 cannot arise.
 
-This app runs its own pruned node (allow about 35 GB) rather than using the Bitcoin Node app
-an Umbrel user already runs. That is worth revisiting: as of recent versions, the
-Bitcoin Node app *can* expose Core's mining IPC socket. Its `exports.sh` documents the
-contract:
+## Why it uses the Bitcoin Node app
+
+The Bitcoin Node app can expose Bitcoin Core's mining IPC socket, and since umbrelOS
+2.0.1 it is a plain switch in that app: **Settings → Interfaces → IPC Mining Interface**.
+Its `exports.sh` supplies everything this app needs, all of it derived from that app's own
+`settings.json`, so none of it can drift from what the node is actually running:
 
 ```sh
-export APP_BITCOIN_IPC_ENABLED="false"          # "true" once the user enables it
-export APP_BITCOIN_IPC_SOCKET_RELATIVE_PATH="node.sock"
-# Consumers should mount APP_BITCOIN_DATA_DIR read-only:
-#   ${APP_BITCOIN_DATA_DIR}:/root/.bitcoin:ro
+export APP_BITCOIN_IPC_ENABLED="false"                 # "true" once the user enables it
+export APP_BITCOIN_IPC_SOCKET_RELATIVE_PATH="node.sock" # testnet4/node.sock on testnet4, etc.
+export APP_BITCOIN_NETWORK="mainnet"                   # from settings.json .chain
+export APP_BITCOIN_NODE_IP="10.21.21.8"
+export APP_BITCOIN_RPC_PORT="8332"                     # every chain, not Core's per-chain default
+export APP_BITCOIN_RPC_USER / APP_BITCOIN_RPC_PASS
 ```
 
-So a `dependencies: [bitcoin]` version of this app is now possible, and would save every
-user a second copy of the chain. Two things need checking first, and neither has been tested:
+Depending on it rather than bundling a node saves every user a second copy of the chain
+(about 33 GB here), starts in minutes instead of after a full sync, and removes this app's
+own chain setting entirely — the chain follows the node, so the two cannot disagree.
 
-1. **Read-only is the documented mount.** This pool is given its data directory
-   read-write because it writes a solved block before submitting it. Whether it works
-   against a read-only mount, where only the IPC socket is used, is unverified — and
-   getting that wrong fails exactly once, on the block you find.
-2. **The setting is off by default.** `APP_BITCOIN_IPC_ENABLED` is `"false"` until the
-   user turns IPC on in the Bitcoin Node app, so the app would have to detect that and
-   say so clearly rather than failing obscurely.
+Two consequences are worth being explicit about.
 
-Note also that Umbrel's own `sv2-ui` app depends on `bitcoin` and mounts its data
-directory read-only, but it runs client-side roles (Translator Proxy and Job Declarator
-Client), not a pool, so it is not evidence either way for this one.
+### The node's data directory is mounted read-write
 
-Until that is tested, bundling a node is the honest choice: it works without asking the
-user to change another app's settings.
+`exports.sh` suggests consumers mount `APP_BITCOIN_DATA_DIR` read-only. **For a pool that
+is unsafe.** On a found block SRI runs
+
+```rust
+let solutions_dir = solution_block_dir.join("solutions");
+if !solutions_dir.exists() {
+    std::fs::create_dir_all(&solutions_dir).map_err(...)?;   // aborts the submission
+}
+```
+
+in `handle_submit_solution`, *before* submitting to Bitcoin Core, and that `?` returns
+early. `handle_submit_solution` only ever runs when a block is found, so a read-only mount
+drops the first block you ever find and nothing before that moment reveals it. The
+archival write *after* a successful submit is not propagated and is harmless by
+comparison.
+
+Pre-creating `solutions/` would make a read-only mount safe, since `create_dir_all` is
+then skipped — but there is no way to arrange it. Mounting a writable directory nested
+inside the read-only parent was tested and does not work: Docker cannot create the
+mountpoint inside a read-only bind and the container fails to start at all. It only works
+where the directory already exists on the host, which needs the write access we were
+trying to avoid.
+
+`bitcoin-core-sv2`'s own README documents the same requirement — the application "writes a
+`solutions/` directory next to the socket, so it needs write access to that directory
+anyway" — so read-write is upstream's expectation, not a shortcut taken here. Only the
+`pool` service gets it; `preflight` mounts the same directory read-only, and the dashboard
+does not mount it at all.
+
+Note that Umbrel's own `sv2-ui` app mounts `APP_BITCOIN_DATA_DIR` read-only and runs a Job
+Declarator Client over the same `BitcoinCoreIpc` code path, so it appears to have this
+same latent block-loss bug. That is not this app's to fix, but it is worth knowing.
+
+### The Bitcoin Core version is read, not assumed
+
+The mining IPC schema has to match the node: `stratum-apps` accepts `30`, `31` or `32` and
+rejects anything else at startup, and below v30.2 there is no interface at all. The
+Bitcoin Node app lets the user choose any version from v29.5 to v32.1 and change it later,
+so pinning a version here would break the day they switch.
+
+`preflight` therefore reads it from the running node — `getnetworkinfo.version`, which Core
+encodes as `major * 10000 + minor * 100 + patch`, so 30.4.0 is `300400` — and writes the
+major to `data/pool/ipc.env`, which the pool sources at start.
+
+## What preflight checks
+
+`dashboard/preflight.js` runs as a one-shot before the pool, as a `preflight` service using
+the dashboard image, and gates it through `service_completed_successfully`. It refuses to
+let the pool start when:
+
+- Bitcoin Core's IPC socket is not there — naming the IPC Mining Interface setting when
+  `APP_BITCOIN_IPC_ENABLED` is false, and asking for a restart of the Bitcoin Node app when
+  it is true;
+- its RPC cannot be reached, or rejects the credentials;
+- its Bitcoin Core serves no IPC schema the pool understands;
+- the chain Core reports disagrees with what the dependency exported;
+- it is still in initial block download, since mining on a tip the network has moved past
+  wastes every share.
+
+Every one of those is fixed in the Bitcoin Node app rather than this one, so **none of them
+is treated as fatal**: the check logs what it is waiting for, repeats every 15 seconds, and
+the pool starts by itself once the node is ready. Only a broken install — a missing
+`BITCOIN_RPC_HOST` or `BITCOIN_RPC_USER`, meaning the dependency was never wired up — exits
+non-zero.
+
+The socket's existence is the authoritative test, deliberately. `APP_BITCOIN_IPC_ENABLED`
+is fixed when umbreld renders the compose file, so it can only ever *explain* a missing
+socket; it cannot notice the setting being switched on. The mount is live, so switching it
+on and letting the Bitcoin Node app restart is picked up without restarting this app. That
+is verified.
 
 ## Where the settings actually appear
 
@@ -144,24 +236,9 @@ The same applies to `gallery:` entries: umbreld only rewrites bare filenames int
 gallery URLs when the store id is `umbrel-app-store`, so a community store has to give
 full URLs there too.
 
-## Choosing the chain
-
-`BITCOIN_NETWORK` is declared with `options: [mainnet, testnet4]`, so umbrelOS offers
-the chain as a choice rather than free text. One setting is injected into all three
-services that have to agree on it, and each derives what it needs:
-
-- **node** assembles its arguments at start — `-testnet4` and `-prune=5000`, against
-  `-prune=20000` on mainnet. Core then uses `/data/testnet4`, binds RPC on 48332 and
-  puts the IPC socket at `/data/testnet4/node.sock`.
-- **pool** exports `POOL__TEMPLATE_PROVIDER_TYPE__BITCOINCOREIPC__NETWORK` from it, and
-  SRI derives the same socket path from that.
-- **dashboard** maps it onto `DASHBOARD_NETWORK`, from which it already picks the right
-  RPC port and cookie path.
-
-Because each chain lives in its own directory under `/data`, switching back and forth
-never mixes them and never re-syncs what is already there. The payout address has to
-match the chain — `bc1` on mainnet, `tb1` on testnet4 — and testnet4 costs about 6 GB,
-which makes it the cheap way to prove the whole path before committing to mainnet.
+The dashboard serves the same icon as its own favicon. That needed the same content-type
+care: the dashboard sends `nosniff` too, so `contentType()` in `dashboard/server.js` has to
+return `image/svg+xml` for it rather than falling through to `text/html`.
 
 ## The payout address
 
@@ -189,15 +266,19 @@ On an umbrelOS without this feature the field is ignored and the placeholder in
 Either way the pool refuses to start while the placeholder is there, so a misconfigured
 install fails loudly instead of mining to an address nobody controls.
 
+The address has to match the chain the Bitcoin Node app is running — `bc1` on mainnet,
+`tb1` on testnet4. There is no chain setting in this app to get wrong, but there is still
+an address.
+
 Note that this address is only the **fallback**: each miner sets its own payout address
 as its username, and blocks it finds pay that address directly. See "Who gets paid" in
 the main README.
 
 ## Image versions
 
-The three `ghcr.io/cdonnachie/bitcoin-sv2-*` images are pinned by digest as well as
-tagged, the way `pool_sv2` is, so an install gets exactly the images that were tested
-rather than whatever the tag points at later.
+The `ghcr.io/cdonnachie/bitcoin-sv2-*` images are pinned by digest as well as tagged, the
+way `pool_sv2` is, so an install gets exactly the images that were tested rather than
+whatever the tag points at later.
 
 When publishing a new version, rebuild, then read the new manifest digests and update
 both this file and `version:` in `umbrel-app.yml`, which is what umbrelOS shows and
@@ -209,6 +290,9 @@ docker buildx imagetools inspect ghcr.io/cdonnachie/bitcoin-sv2-dashboard:<tag> 
 
 Pin the multi-arch manifest digest, not a per-platform one, or arm64 hosts will fail to
 pull.
+
+`bitcoin-sv2-core` is still built and published for the standalone stack, but this app no
+longer references it.
 
 ## Start9
 

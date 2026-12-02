@@ -1,84 +1,39 @@
 # ---------------------------------------------------------------------------------------
-# BEFORE YOU START THIS APP, set the payout address.
+# BEFORE YOU START THIS APP, two things have to be set.
 #
-# In umbrelOS, open App settings > Advanced > Environment variables and set
-# POOL_PAYOUT_ADDRESS. The value saved there overrides the placeholder below, so this
-# file does not need editing. There is no prompt for it during install.
+# 1. In the BITCOIN NODE app: Settings > Interfaces > IPC Mining Interface, switched on.
+#    That is what opens the socket this pool requests block templates from. It needs
+#    Bitcoin Core v30.2 or newer, selected on the Bitcoin Core Version tab of the same
+#    screen. Nothing here needs editing for it; this app waits until it is on and says so
+#    in its log, then starts by itself.
 #
-# It is the address that receives a block found by a miner whose username does not carry
-# a valid address of its own. Leave the placeholder in place and the pool refuses to
-# start, rather than quietly mining to nobody.
+# 2. In THIS app: Settings > Advanced > Environment variables, set POOL_PAYOUT_ADDRESS.
+#    It is the address that receives a block found by a miner whose username does not
+#    carry a valid address of its own. Leave the placeholder in place and the pool refuses
+#    to start, rather than quietly mining to nobody. Each miner normally sets its own
+#    payout address as its username, so this is only the fallback.
 #
-# Each miner normally sets its own payout address as its username, so this is only the
-# fallback. On umbrelOS versions with no settings field for it, edit the placeholder in
-#   ~/umbrel/app-data/sv2-pool/docker-compose.yml
-# and restart the app.
-#
-# BITCOIN_NETWORK, in the same place, chooses the chain: mainnet or testnet4. The payout
-# address has to match it, bc1 on mainnet and tb1 on testnet4.
+# The chain is NOT set here. It follows whatever the Bitcoin Node app is running, so the
+# payout address has to match that: bc1 on mainnet, tb1 on testnet4.
 # ---------------------------------------------------------------------------------------
-
-version: "3.7"
 
 x-payout: &payout
   POOL_PAYOUT_ADDRESS: "replace-with-your-bitcoin-address"
 
-# The chain to mine, set in the app's settings; this is only the fallback. Every service
-# that has to agree on the chain merges this in, so they cannot drift apart.
-x-network: &network
-  BITCOIN_NETWORK: mainnet
+# Reaching the Bitcoin Node app's Core over RPC. Every value comes from that app's own
+# exports, so the chain, credentials and socket path cannot drift from what it is running.
+# Note it serves every chain on one RPC port rather than Core's per-chain defaults.
+x-bitcoin-rpc: &bitcoin-rpc
+  BITCOIN_RPC_HOST: ${APP_BITCOIN_NODE_IP}
+  BITCOIN_RPC_PORT: ${APP_BITCOIN_RPC_PORT}
+  BITCOIN_RPC_USER: ${APP_BITCOIN_RPC_USER}
+  BITCOIN_RPC_PASSWORD: ${APP_BITCOIN_RPC_PASS}
 
 services:
   app_proxy:
     environment:
       APP_HOST: sv2-pool_dashboard_1
       APP_PORT: 8080
-
-  # This app's own Bitcoin Core, so it works without touching another app's settings.
-  # The Bitcoin Node app can now expose the same mining IPC socket, but only once the
-  # user enables it, and it documents a read-only mount while this pool is given its
-  # data directory read-write to write a solved block. See the packaging README.
-  node:
-    image: ghcr.io/cdonnachie/bitcoin-sv2-core:1.0.0@sha256:04c70da672db88f84de0d91e398921eae85287d96727030ab4ad7bfcc82da53f
-    restart: unless-stopped
-    stop_grace_period: 10m
-    environment:
-      <<: *network
-    # The chain is chosen in the app's settings, so the arguments are assembled at start
-    # rather than fixed here. Compose needs $$ for a literal $.
-    #
-    # Each chain keeps its own directory under /data (testnet4 goes in /data/testnet4),
-    # so switching never mixes them and never re-syncs what is already there.
-    entrypoint:
-      - sh
-      - -c
-      - |
-        set -e
-        case "$${BITCOIN_NETWORK:-mainnet}" in
-          mainnet)  chain=''          ; prune=20000 ;;
-          testnet4) chain='-testnet4' ; prune=5000  ;;
-          *)
-            echo "Unsupported BITCOIN_NETWORK '$${BITCOIN_NETWORK}'. Use mainnet or testnet4." >&2
-            exit 1 ;;
-        esac
-        exec bitcoin -m node $$chain \
-          -datadir=/data \
-          -server=1 \
-          -rpcbind=0.0.0.0 \
-          -rpcallowip=10.0.0.0/8 \
-          -rpcallowip=172.16.0.0/12 \
-          -rpcallowip=192.168.0.0/16 \
-          -ipcbind=unix \
-          -disablewallet=1 \
-          -prune=$$prune \
-          -printtoconsole=1
-    volumes:
-      - ${APP_DATA_DIR}/data/bitcoin:/data
-    # Port 8333 is deliberately NOT published. Umbrel's own Bitcoin Node app already
-    # binds it, so publishing it here would make this app fail to start on any Umbrel
-    # that has it installed. Solo mining only needs outbound peers, which work without
-    # a published port. To accept inbound peers anyway, add a mapping on a free port
-    # such as "8433:8333" and forward it on your router.
 
   # Generates the SV2 authority key pair on first start and keeps it afterwards. Miners
   # are configured with the public key, which the dashboard shows under Settings.
@@ -104,16 +59,35 @@ services:
     volumes:
       - ${APP_DATA_DIR}/data/pool:/keys
 
+  # Checks the node this app depends on before the pool talks to it, and derives the IPC
+  # schema version from the running Bitcoin Core rather than pinning one here -- changing
+  # version in the Bitcoin Node app would otherwise break template requests silently.
+  # Everything it can object to is fixed in that app, so it waits and explains rather than
+  # failing: the pool starts on its own once the node is ready. See dashboard/preflight.js.
+  preflight:
+    image: ghcr.io/cdonnachie/bitcoin-sv2-dashboard:1.0.0@sha256:69855ab3c62eff810727bbd7492e3ac6be54bd15aa8032352f0e39c53e5851e2
+    restart: "no"
+    entrypoint: ["node", "preflight.js"]
+    environment:
+      <<: *bitcoin-rpc
+      BITCOIN_NETWORK: ${APP_BITCOIN_NETWORK}
+      BITCOIN_IPC_ENABLED: ${APP_BITCOIN_IPC_ENABLED}
+      BITCOIN_IPC_SOCKET_RELATIVE_PATH: ${APP_BITCOIN_IPC_SOCKET_RELATIVE_PATH}
+    volumes:
+      # Read-only is enough to see whether Core has opened the socket.
+      - ${APP_BITCOIN_DATA_DIR}:/bitcoin:ro
+      - ${APP_DATA_DIR}/data/pool:/keys
+
   pool:
     image: stratumv2/pool_sv2@sha256:bd694b5f9263171b587e2598a85d3b3b2d7bb35b14d4353ba13ad003d4076332
     restart: unless-stopped
     depends_on:
       keygen:
         condition: service_completed_successfully
-      node:
-        condition: service_started
+      preflight:
+        condition: service_completed_successfully
     environment:
-      <<: [*payout, *network]
+      <<: *payout
       POOL__LISTEN_ADDRESS: 0.0.0.0:3333
       POOL__CERT_VALIDITY_SEC: "3600"
       POOL__SERVER_ID: "1"
@@ -121,8 +95,7 @@ services:
       POOL__SHARES_PER_MINUTE: "6.0"
       POOL__SHARE_BATCH_SIZE: "10"
       POOL__MONITORING_ADDRESS: 0.0.0.0:9090
-      POOL__TEMPLATE_PROVIDER_TYPE__BITCOINCOREIPC__VERSION: "30"
-      POOL__TEMPLATE_PROVIDER_TYPE__BITCOINCOREIPC__DATA_DIR: /data
+      POOL__TEMPLATE_PROVIDER_TYPE__BITCOINCOREIPC__DATA_DIR: /bitcoin
       POOL__TEMPLATE_PROVIDER_TYPE__BITCOINCOREIPC__FEE_THRESHOLD: "100"
       POOL__TEMPLATE_PROVIDER_TYPE__BITCOINCOREIPC__MIN_INTERVAL: "5"
     entrypoint:
@@ -133,23 +106,32 @@ services:
         case "$$POOL_PAYOUT_ADDRESS" in
           ""|replace-with-your-bitcoin-address)
             echo "Set POOL_PAYOUT_ADDRESS under App settings > Advanced > Environment variables, then restart this app." >&2
-            echo "(On older umbrelOS, edit ~/umbrel/app-data/sv2-pool/docker-compose.yml instead.)" >&2
+            echo "It must match the chain your Bitcoin Node app is running: bc1 on mainnet, tb1 on testnet4." >&2
             exit 1 ;;
         esac
         # The authority key pair is read at start rather than through env_file, which
         # would be evaluated before keygen has had a chance to create it.
         . /keys/pool.env
         export POOL__AUTHORITY_PUBLIC_KEY POOL__AUTHORITY_SECRET_KEY
-        # Must match the node's chain, or the pool builds templates for a chain the node
-        # is not following. SRI derives the IPC socket path from it: /data/node.sock on
-        # mainnet, /data/testnet4/node.sock on testnet4, matching Core's own layout.
-        export POOL__TEMPLATE_PROVIDER_TYPE__BITCOINCOREIPC__NETWORK="$${BITCOIN_NETWORK:-mainnet}"
+        # The chain and the IPC schema version, as preflight read them from the node
+        # itself. SRI derives the socket path from the network: /bitcoin/node.sock on
+        # mainnet, /bitcoin/testnet4/node.sock on testnet4, matching Core's own layout.
+        . /keys/ipc.env
+        export POOL__TEMPLATE_PROVIDER_TYPE__BITCOINCOREIPC__VERSION
+        export POOL__TEMPLATE_PROVIDER_TYPE__BITCOINCOREIPC__NETWORK
         export POOL__COINBASE_REWARD_SCRIPT="addr($$POOL_PAYOUT_ADDRESS)"
         mkdir -p /logs
         exec /app/pool_sv2 --log-file /logs/pool.log
     volumes:
-      # Read-write: the pool saves each solved block here before submitting it.
-      - ${APP_DATA_DIR}/data/bitcoin:/data
+      # READ-WRITE, and deliberately so. Umbrel's Bitcoin Node app suggests consumers
+      # mount this read-only, but that is unsafe for a pool: on a found block SRI runs
+      # create_dir_all("<socket dir>/solutions") and aborts the submission if it fails, so
+      # a read-only mount drops the first block you ever find and nothing before that
+      # moment reveals it. A writable directory nested inside a read-only parent does not
+      # help -- Docker cannot create the mountpoint and the container will not start.
+      # SRI documents the same requirement: the application "writes a solutions/ directory
+      # next to the socket, so it needs write access to that directory anyway".
+      - ${APP_BITCOIN_DATA_DIR}:/bitcoin
       - ${APP_DATA_DIR}/data/pool:/keys
       - ${APP_DATA_DIR}/data/pool-logs:/logs
     ports:
@@ -159,8 +141,6 @@ services:
     image: ghcr.io/cdonnachie/bitcoin-sv2-dashboard:1.0.0@sha256:69855ab3c62eff810727bbd7492e3ac6be54bd15aa8032352f0e39c53e5851e2
     restart: unless-stopped
     depends_on:
-      node:
-        condition: service_started
       # Wait for the key pair to exist before reading it. Note this is not what keeps
       # pool.env a file: Compose creates all containers before starting any of them, so
       # a file bind-mount here would already have been created as a directory by then,
@@ -168,25 +148,17 @@ services:
       keygen:
         condition: service_completed_successfully
     environment:
-      <<: [*payout, *network]
+      <<: [*payout, *bitcoin-rpc]
+      # Reached over RPC with an explicit user and password, so the dashboard needs no
+      # mount of the node's data directory at all -- it never reads the cookie file.
+      DASHBOARD_NETWORK: ${APP_BITCOIN_NETWORK}
       DASHBOARD_POOL_LOG: /var/log/pool/pool.log
       DASHBOARD_POOL_KEY_FILE: /run/pool-keys/pool.env
       DASHBOARD_FIAT: USD
       # umbrelOS already puts the app behind its own sign-in, so the dashboard's own
       # password is off by default here. Set this to "on" to require a second sign-in.
       DASHBOARD_AUTH: "off"
-      BITCOIN_RPC_HOST: sv2-pool_node_1
-    # The image declares no ENTRYPOINT, only CMD ["node", "server.js"], so this wraps it
-    # to translate the setting into the name the dashboard already reads. From that name
-    # alone it picks the right RPC port and cookie path for the chain.
-    entrypoint:
-      - sh
-      - -c
-      - |
-        export DASHBOARD_NETWORK="$${BITCOIN_NETWORK:-mainnet}"
-        exec node server.js
     volumes:
-      - ${APP_DATA_DIR}/data/bitcoin:/data:ro
       - ${APP_DATA_DIR}/data/dashboard:/var/lib/dashboard
       - ${APP_DATA_DIR}/data/pool-logs:/var/log/pool
       # The DIRECTORY, read-only, not the file inside it. Docker creates a missing bind

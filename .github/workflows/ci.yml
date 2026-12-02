@@ -33,6 +33,12 @@ jobs:
       - name: Check browser scripts parse
         working-directory: dashboard
         run: for file in public/*.js; do node --check "$file" || exit 1; done
+      # preflight.js has no unit tests because it runs on import, and nothing else loads
+      # it, so without this a syntax error in it would ship and only surface as an app
+      # that never starts.
+      - name: Check server modules parse
+        working-directory: dashboard
+        run: for file in *.js; do node --check "$file" || exit 1; done
 
   compose:
     name: Compose files
@@ -111,11 +117,20 @@ jobs:
       # The Dockerfile copies dashboard sources by name, so a new module is easy to miss.
       - name: Dashboard image loads every module
         run: docker run --rm --entrypoint node sv2-dashboard:ci -e "
-            for (const m of ['./server.js','./history.js','./sharelog.js','./pool-api.js','./payout.js','./auth.js','./reset-password.js']) {
+            for (const m of ['./server.js','./history.js','./sharelog.js','./pool-api.js','./payout.js','./auth.js','./reset-password.js','./preflight.js']) {
               require.resolve(m);
             }
             require('./payout.js'); require('./pool-api.js'); require('./sharelog.js');
             console.log('all dashboard modules present');
+          "
+      # The dashboard serves this as its own favicon, and the Umbrel store serves the same
+      # file as the app icon. A missing one is only visible as a blank tab.
+      - name: Dashboard image carries its icon
+        run: docker run --rm --entrypoint node sv2-dashboard:ci -e "
+            const fs = require('node:fs');
+            const svg = fs.readFileSync('public/icon.svg', 'utf8');
+            if (!svg.includes('<svg')) throw new Error('public/icon.svg is not an SVG');
+            console.log('icon present, ' + svg.length + ' bytes');
           "
       - name: Build sv2-keygen
         uses: docker/build-push-action@v6
