@@ -38,7 +38,7 @@ services:
   # Generates the SV2 authority key pair on first start and keeps it afterwards. Miners
   # are configured with the public key, which the dashboard shows under Settings.
   keygen:
-    image: ghcr.io/cdonnachie/bitcoin-sv2-keygen:1.2.1@sha256:4b07080307d09926bb1785b2f37efabafef935ebe722a78d2053d2b465f016f8
+    image: ghcr.io/cdonnachie/bitcoin-sv2-keygen:1.2.2@sha256:fe670438c55ece1e70f50d560609d8e87d0ef88369fe42365018acd66bbbc074
     restart: "no"
     entrypoint:
       - sh
@@ -65,7 +65,7 @@ services:
   # Everything it can object to is fixed in that app, so it waits and explains rather than
   # failing: the pool starts on its own once the node is ready. See dashboard/preflight.js.
   preflight:
-    image: ghcr.io/cdonnachie/bitcoin-sv2-dashboard:1.2.1@sha256:d3073ef5ad48d61b991ce5b9db75da50e8e474d93cce5055b6ba578b154c5260
+    image: ghcr.io/cdonnachie/bitcoin-sv2-dashboard:1.2.2@sha256:3f4c2fc657d0238cdb2afe7c0882e4544e757f4064e20addf1547dca11a43793
     restart: "no"
     entrypoint: ["node", "preflight.js"]
     environment:
@@ -212,7 +212,7 @@ services:
       - ${APP_DATA_DIR}/data/prometheus:/prometheus
 
   dashboard:
-    image: ghcr.io/cdonnachie/bitcoin-sv2-dashboard:1.2.1@sha256:d3073ef5ad48d61b991ce5b9db75da50e8e474d93cce5055b6ba578b154c5260
+    image: ghcr.io/cdonnachie/bitcoin-sv2-dashboard:1.2.2@sha256:3f4c2fc657d0238cdb2afe7c0882e4544e757f4064e20addf1547dca11a43793
     restart: unless-stopped
     depends_on:
       # Wait for the key pair to exist before reading it. Note this is not what keeps
