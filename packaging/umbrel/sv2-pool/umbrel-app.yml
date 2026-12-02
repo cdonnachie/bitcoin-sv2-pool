@@ -20,14 +20,20 @@ description: >-
   per-worker hashrate, every share and its difficulty, and lifetime history.
 
 
-  This app runs its own pruned Bitcoin Core (about 20 GB) so it works on its own,
-  without changing settings in the Bitcoin Node app.
+  This app runs its own pruned Bitcoin Core so it works on its own, without
+  changing settings in the Bitcoin Node app. Allow about 35 GB of free disk
+  space: roughly 21 GB of pruned blocks, the chainstate, and the container
+  images.
 developer: cdonnachie
 website: https://github.com/cdonnachie/bitcoin-sv2-pool
 dependencies: []
 repo: https://github.com/cdonnachie/bitcoin-sv2-pool
 support: https://github.com/cdonnachie/bitcoin-sv2-pool/issues
 port: 8080
+# Shown next to the Install button. ~21 GB of pruned blocks (-prune=20000 MiB),
+# plus the chainstate and ~1 GB of container images. Without this the button
+# shows no size at all, and the first sign of too little disk is a failed pull.
+installSize: 35000000000
 gallery: []
 path: ""
 defaultUsername: ""

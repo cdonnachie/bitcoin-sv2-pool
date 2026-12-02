@@ -61,7 +61,7 @@ installing both.
 
 ## Why it bundles its own Bitcoin Core
 
-This app runs its own pruned node (about 20 GB) rather than using the Bitcoin Node app
+This app runs its own pruned node (allow about 35 GB) rather than using the Bitcoin Node app
 an Umbrel user already runs. That is worth revisiting: as of recent versions, the
 Bitcoin Node app *can* expose Core's mining IPC socket. Its `exports.sh` documents the
 contract:
@@ -74,7 +74,7 @@ export APP_BITCOIN_IPC_SOCKET_RELATIVE_PATH="node.sock"
 ```
 
 So a `dependencies: [bitcoin]` version of this app is now possible, and would save every
-user a second 20 GB chain. Two things need checking first, and neither has been tested:
+user a second copy of the chain. Two things need checking first, and neither has been tested:
 
 1. **Read-only is the documented mount.** This pool is given its data directory
    read-write because it writes a solved block before submitting it. Whether it works

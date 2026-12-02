@@ -16,7 +16,7 @@ Everything runs in Docker Compose. Linux is the intended host; see
 | | |
 | --- | --- |
 | **Host** | Linux on x86-64 or arm64 — a mini PC, an old laptop, a Raspberry Pi 5. Docker Desktop on Windows and macOS works too ([notes](#docker-desktop-windows-and-macos)). |
-| **Disk** | About 25 GB: roughly 20 GB of recent blocks (`BITCOIN_PRUNE_MIB`) plus chainstate, indexes and the dashboard's history. An SSD; Core's databases are slow on spinning disks and painful on SD cards. |
+| **Disk** | Allow about 35 GB: roughly 21 GB of recent blocks (`BITCOIN_PRUNE_MIB`) plus the chainstate, indexes and the dashboard's history. An SSD; Core's databases are slow on spinning disks and painful on SD cards. |
 | **Memory** | 2 GB works. 4 GB is comfortable, and makes the initial sync quicker. |
 | **Time** | The initial block download takes hours to a few days depending on the host and connection. Everything else is minutes. |
 | **Miners** | Any Stratum V2 miner with extended channels. Tested with Bitaxe running AxeOS. |
