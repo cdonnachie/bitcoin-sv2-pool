@@ -1,0 +1,146 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Dashboard tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: dashboard/package-lock.json
+      - run: npm ci
+        working-directory: dashboard
+      - run: npm test
+        working-directory: dashboard
+      # Nothing in the dashboard is bundled, so a syntax error in a browser file would
+      # only show up in someone's browser. Parse them here instead.
+      - name: Check browser scripts parse
+        working-directory: dashboard
+        run: for file in public/*.js; do node --check "$file" || exit 1; done
+
+  compose:
+    name: Compose files
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      # Interpolation needs the required variables; the values are never used.
+      - name: Write a throwaway .env
+        run: |
+          printf 'POOL__AUTHORITY_PUBLIC_KEY=x\nPOOL__AUTHORITY_SECRET_KEY=y\n' > /tmp/pool.env
+          cat > .env <<'ENV'
+          POOL_ENV_FILE=/tmp/pool.env
+          POOL_PAYOUT_ADDRESS=bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq
+          POOL_BIND_ADDRESS=0.0.0.0
+          DASHBOARD_BIND_ADDRESS=0.0.0.0
+          TESTNET4_PAYOUT_ADDRESS=tb1qar0srrr7xfkvy5l643lydnw9re59gtzzjsmdq7
+          REGTEST_PAYOUT_ADDRESS=bcrt1qtv3skpksr6eu54n3t6584txga4h56cpnhceuph
+          EXTERNAL_NODE_DATADIR=/tmp/bitcoin
+          ENV
+      - name: Validate every compose file
+        run: |
+          docker compose -f compose.yaml --profile pool --profile dashboard --profile tools config -q
+          docker compose -f compose.regtest.yaml --profile pool --profile dashboard config -q
+          docker compose -f compose.testnet4.yaml --profile pool --profile dashboard config -q
+          docker compose -f compose.yaml -f compose.external-node.yaml --profile pool --profile dashboard config -q
+      - name: The external-node overlay must not start the bundled node
+        run: |
+          services=$(docker compose -f compose.yaml -f compose.external-node.yaml \
+            --profile pool --profile dashboard config --services | sort | tr '\n' ' ')
+          echo "services: $services"
+          [ "$services" = "dashboard pool " ] || { echo "unexpected services"; exit 1; }
+
+  images:
+    name: Build images (${{ matrix.platform }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux/amd64
+            runner: ubuntu-24.04
+          - platform: linux/arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build bitcoin-node
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/bitcoin.Dockerfile
+          platforms: ${{ matrix.platform }}
+          load: true
+          tags: sv2-core:ci
+          cache-from: type=gha,scope=core-${{ matrix.platform }}
+          cache-to: type=gha,mode=max,scope=core-${{ matrix.platform }}
+      # The release tarball is chosen by TARGETARCH, and a default on that ARG would
+      # silently shadow it and ship an x86_64 Core in an arm64 image. Check the binary.
+      - name: Core binary matches the platform
+        run: |
+          expected=$([ "${{ matrix.platform }}" = "linux/arm64" ] && echo 183 || echo 62)
+          actual=$(docker run --rm --entrypoint sh sv2-core:ci -c "od -An -tu1 -j18 -N1 /opt/bitcoin/bin/bitcoin" | tr -d ' ')
+          echo "ELF e_machine: $actual (expected $expected)"
+          [ "$actual" = "$expected" ] || { echo "wrong architecture in the image"; exit 1; }
+          docker run --rm --entrypoint bitcoin sv2-core:ci --version | head -1
+      - name: Build dashboard
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/dashboard.Dockerfile
+          platforms: ${{ matrix.platform }}
+          load: true
+          tags: sv2-dashboard:ci
+          cache-from: type=gha,scope=dashboard-${{ matrix.platform }}
+          cache-to: type=gha,mode=max,scope=dashboard-${{ matrix.platform }}
+      # The Dockerfile copies dashboard sources by name, so a new module is easy to miss.
+      - name: Dashboard image loads every module
+        run: docker run --rm --entrypoint node sv2-dashboard:ci -e "
+            for (const m of ['./server.js','./history.js','./sharelog.js','./pool-api.js','./payout.js','./auth.js','./reset-password.js']) {
+              require.resolve(m);
+            }
+            require('./payout.js'); require('./pool-api.js'); require('./sharelog.js');
+            console.log('all dashboard modules present');
+          "
+      - name: Build sv2-keygen
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/sv2-keygen.Dockerfile
+          platforms: ${{ matrix.platform }}
+          load: true
+          tags: sv2-keygen:ci
+          cache-from: type=gha,scope=keygen-${{ matrix.platform }}
+          cache-to: type=gha,mode=max,scope=keygen-${{ matrix.platform }}
+      - name: Keygen produces a usable key pair
+        run: |
+          docker run --rm sv2-keygen:ci > keys.env
+          cat keys.env
+          grep -q '^POOL__AUTHORITY_SECRET_KEY=' keys.env
+          grep -q '^POOL__AUTHORITY_PUBLIC_KEY=' keys.env
+
+  pool-contract:
+    name: Pinned pool image still matches the dashboard
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the pool image compose.yaml pins
+        run: |
+          image=$(grep -o 'stratumv2/pool_sv2@sha256:[a-f0-9]\{64\}' compose.yaml | head -1)
+          echo "pinned: $image"
+          scripts/check-pool-image.sh "$image"

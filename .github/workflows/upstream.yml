@@ -1,0 +1,84 @@
+name: Upstream pool check
+
+# The dashboard reads pool_sv2's log lines and monitoring API, neither of which is a
+# stable interface. This runs the same check as scripts/check-pool-image.sh against the
+# newest SRI release every week, so a breaking change is found here rather than by
+# someone whose share history quietly stopped.
+
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+    inputs:
+      image:
+        description: "Pool image to check (default: the newest sv2-apps release)"
+        required: false
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    name: Newest pool_sv2 release
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Find the image to check
+        id: image
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          image="${{ github.event.inputs.image }}"
+          if [ -z "$image" ]; then
+            tag=$(gh release view --repo stratum-mining/sv2-apps --json tagName -q .tagName)
+            image="stratumv2/pool_sv2:$tag"
+          fi
+          pinned=$(grep -o 'stratumv2/pool_sv2@sha256:[a-f0-9]\{64\}' compose.yaml | head -1)
+          echo "image=$image"   >> "$GITHUB_OUTPUT"
+          echo "pinned=$pinned" >> "$GITHUB_OUTPUT"
+          echo "Checking $image against the dashboard (currently pinned: $pinned)"
+      - name: Run the contract check
+        id: check
+        continue-on-error: true
+        run: |
+          scripts/check-pool-image.sh "${{ steps.image.outputs.image }}" 2>&1 | tee check.log
+          echo "status=${PIPESTATUS[0]}" >> "$GITHUB_OUTPUT"
+      - name: Open an issue if it no longer matches
+        if: steps.check.outputs.status != '0'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE: ${{ steps.image.outputs.image }}
+          PINNED: ${{ steps.image.outputs.pinned }}
+        run: |
+          title="Upstream pool_sv2 no longer matches the dashboard ($IMAGE)"
+          # One open issue at a time; a new failure comments on it instead of piling up.
+          existing=$(gh issue list --state open --search "$title in:title" --json number -q '.[0].number')
+          {
+            echo "\`$IMAGE\` fails the checks in \`scripts/check-pool-image.sh\`."
+            echo
+            echo "The stack still runs: \`compose.yaml\` pins \`$PINNED\`, which is unaffected."
+            echo "This only means the newest release cannot be adopted as-is."
+            echo
+            echo '<details><summary>Check output</summary>'
+            echo
+            echo '```'
+            tail -60 check.log
+            echo '```'
+            echo
+            echo '</details>'
+            echo
+            echo "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          } > body.md
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body-file body.md
+          else
+            gh issue create --title "$title" --body-file body.md
+          fi
+      - name: Report
+        run: |
+          if [ "${{ steps.check.outputs.status }}" = "0" ]; then
+            echo "::notice::${{ steps.image.outputs.image }} matches the dashboard"
+          else
+            echo "::warning::${{ steps.image.outputs.image }} does not match the dashboard; an issue was opened"
+          fi
