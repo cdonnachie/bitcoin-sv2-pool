@@ -424,6 +424,69 @@ async function status() {
   };
 }
 
+// Umbrel home-screen widgets. umbreld fetches these itself, server side, from the
+// container IP behind the compose service name in the manifest's `endpoint`, and sends no
+// cookies with the request -- so they are deliberately outside the sign-in gate below.
+// Nothing here is private: aggregate hashrate and share counts only, never the payout
+// address, the authority key, or anything a worker's username carries.
+//
+// The shapes are fixed by umbrelOS: `four-stats` takes exactly four items of
+// {title, text, subtext}, and `text-with-progress` takes {title, text, subtext,
+// progressLabel, progress} with progress from 0 to 1.
+async function widgetMining() {
+  const [pool, shares] = await Promise.all([
+    poolMonitor.global().catch(() => null),
+    shareActivity().catch(() => null),
+  ]);
+  const workers = Number(pool?.total_channels) || 0;
+  const best = Math.max(0, ...(shares?.channels || []).map((channel) => Number(channel.best_diff) || 0));
+  return {
+    type: "four-stats",
+    link: "",
+    items: [
+      { title: "Hashrate", text: hashrateText(Number(pool?.total_hashrate) || 0), subtext: "pool total" },
+      { title: "Workers", text: String(workers), subtext: workers === 1 ? "channel" : "channels" },
+      { title: "Shares", text: compactNumber(Number(shares?.accepted) || 0), subtext: `${Number(shares?.rejected) || 0} rejected` },
+      { title: "Best share", text: best ? compactNumber(best) : "--", subtext: "difficulty" },
+    ],
+  };
+}
+
+async function widgetReward() {
+  const [reward, chain] = await Promise.all([
+    blockReward().catch(() => null),
+    bitcoinRpc("getblockchaininfo").catch(() => null),
+  ]);
+  const progress = Math.min(1, Math.max(0, Number(chain?.verificationprogress) || 0));
+  const syncing = chain?.initialblockdownload !== false;
+  return {
+    type: "text-with-progress",
+    link: "",
+    title: `Next block · ${networkName}`,
+    text: reward ? `${(reward.coinbaseValue / 1e8).toFixed(4)} BTC` : "--",
+    subtext: reward ? `height ${reward.height}, ${reward.transactions} txs` : "waiting for a template",
+    progressLabel: syncing ? "Syncing" : "Ready to mine",
+    progress,
+  };
+}
+
+// Widget cells are narrow, so these keep to a few characters rather than being exact.
+function hashrateText(hashes) {
+  const units = [["EH/s", 1e18], ["PH/s", 1e15], ["TH/s", 1e12], ["GH/s", 1e9], ["MH/s", 1e6]];
+  for (const [unit, size] of units) {
+    if (hashes >= size) return `${(hashes / size).toFixed(hashes / size >= 100 ? 0 : 2)} ${unit}`;
+  }
+  return `${Math.round(hashes)} H/s`;
+}
+
+function compactNumber(value) {
+  if (value >= 1e12) return `${(value / 1e12).toFixed(1)}T`;
+  if (value >= 1e9) return `${(value / 1e9).toFixed(1)}B`;
+  if (value >= 1e6) return `${(value / 1e6).toFixed(1)}M`;
+  if (value >= 1e3) return `${(value / 1e3).toFixed(1)}k`;
+  return String(Math.round(value));
+}
+
 function contentType(file) {
   if (file.endsWith(".css")) return "text/css; charset=utf-8";
   if (file.endsWith(".js")) return "application/javascript; charset=utf-8";
@@ -440,6 +503,18 @@ const server = http.createServer(async (request, response) => {
     response.writeHead(code, { "Content-Type": "application/json", "Cache-Control": "no-store" });
     response.end(JSON.stringify(body));
   };
+
+  // Before the gate on purpose: umbreld fetches these with no session. See the builders
+  // above for why that is safe.
+  if (url.pathname === "/api/widget/mining" || url.pathname === "/api/widget/reward") {
+    try {
+      const data = url.pathname.endsWith("mining") ? await widgetMining() : await widgetReward();
+      return sendJson(200, data);
+    } catch (error) {
+      console.error(`Widget ${url.pathname} failed: ${error.message}`);
+      return sendJson(503, { error: "Widget data unavailable" });
+    }
+  }
 
   // Sign-in endpoints, then the gate: pool data and pages need a session; static assets
   // (code and styles, which are public in the repository anyway) do not.

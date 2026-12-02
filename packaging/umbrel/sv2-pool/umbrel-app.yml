@@ -48,6 +48,46 @@ icon: https://cdonnachie.github.io/sv2-app-store/sv2-pool/icon.svg
 # reads rather than keeping a second copy of.
 installSize: 1500000000
 gallery: []
+# Home-screen widgets. umbreld fetches `endpoint` itself, server side: the hostname is a
+# compose service name, which it resolves to that container's IP, and it sends no session
+# with the request. The dashboard therefore serves these outside its sign-in gate, and
+# they carry aggregate numbers only -- never the payout address or the authority key.
+# umbrelOS allows three widgets enabled at once across all apps, so there are two here.
+widgets:
+  - id: "mining"
+    type: "four-stats"
+    refresh: "30s"
+    endpoint: "dashboard:8080/api/widget/mining"
+    link: ""
+    example:
+      type: "four-stats"
+      link: ""
+      items:
+        - title: "Hashrate"
+          text: "1.12 TH/s"
+          subtext: "pool total"
+        - title: "Workers"
+          text: "1"
+          subtext: "channel"
+        - title: "Shares"
+          text: "148"
+          subtext: "2 rejected"
+        - title: "Best share"
+          text: "41.2k"
+          subtext: "difficulty"
+  - id: "reward"
+    type: "text-with-progress"
+    refresh: "60s"
+    endpoint: "dashboard:8080/api/widget/reward"
+    link: ""
+    example:
+      type: "text-with-progress"
+      link: ""
+      title: "Next block - testnet4"
+      text: "50.0005 BTC"
+      subtext: "height 164429, 25 txs"
+      progressLabel: "Ready to mine"
+      progress: 1
 path: ""
 defaultUsername: ""
 defaultPassword: ""
@@ -111,6 +151,22 @@ environment:
     note: >-
       Text written into the coinbase of any block this pool finds, so your name is on it. Put just the name here: it appears on the chain as Sv2/your-name/, because the Stratum V2 library adds the Sv2 prefix itself. Keep it to 32 characters or fewer, or the pool will not start; the coinbase has only 100 bytes to share with the block height and the miner's own tag.
 
+  # Only used on mainnet: the dashboard shows no fiat value for test coins, which have
+  # none. These are the currencies mempool.space's price endpoint returns.
+  - name: DASHBOARD_FIAT
+    services:
+      - dashboard
+    default: USD
+    options:
+      - USD
+      - EUR
+      - GBP
+      - CAD
+      - CHF
+      - AUD
+      - JPY
+    note: >-
+      The currency the dashboard values the next block's reward in. It is only shown when your Bitcoin Node app is on mainnet, since test coins have no market value.
   - name: POOL_STRATUM_PORT
     services:
       - pool

@@ -327,6 +327,44 @@ The dashboard serves the same icon as its own favicon. That needed the same cont
 care: the dashboard sends `nosniff` too, so `contentType()` in `dashboard/server.js` has to
 return `image/svg+xml` for it rather than falling through to `text/html`.
 
+## Home-screen widgets
+
+Two are declared, `mining` (`four-stats`) and `reward` (`text-with-progress`). umbrelOS
+lets three widgets be enabled at once **across all apps**
+(`MAX_ALLOWED_WIDGETS` in umbreld's `widgets/routes.ts`), so two is deliberate: it leaves
+room for one from the Bitcoin Node app.
+
+How umbreld fetches them decides the design. From `App.getWidgetData`:
+
+```ts
+const url = new URL(`http://${widgetMetadata.endpoint}`)
+const service = url.hostname
+url.hostname = await this.getContainerIp(service)
+const response = await fetch(url)
+```
+
+So the `endpoint` hostname is a **compose service name** (`dashboard`), which umbreld
+resolves to that container's IP, and the request is a plain server-side `GET` carrying no
+session. Two consequences:
+
+- The widget routes sit **before** the dashboard's sign-in gate, so they keep working when
+  `DASHBOARD_AUTH` is on. Verified: with auth enabled, both widget endpoints answer 200
+  while `/api/status` still returns 401.
+- They must therefore be safe to serve unauthenticated. They carry aggregate numbers only
+  — hashrate, channel count, share counts, best share difficulty, the next block's reward
+  and height — and never the payout address, the authority key, or anything a worker's
+  username contains.
+
+The response shape is fixed by umbrelOS, not by us: `four-stats` takes exactly four items
+of `{title, text, subtext}`, and `text-with-progress` takes
+`{title, text, subtext, progressLabel, progress}` with `progress` from 0 to 1. The other
+types available are `text-with-buttons`, `two-stats-with-guage` (sic), `three-stats`,
+`list` and `list-emoji`. `refresh` is parsed by `ms`, so `"30s"` is valid.
+
+Both endpoints degrade rather than fail: with no pool and no node reachable they still
+return a valid widget showing `0 H/s` and `--`, because a widget that errors just shows
+umbrelOS's own failure state and says nothing useful.
+
 ## The coinbase tag
 
 `POOL_SIGNATURE` is settable from the app's settings like the payout address, and needs no
