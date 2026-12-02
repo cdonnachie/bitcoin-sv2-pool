@@ -321,10 +321,16 @@ The stack runs under Docker Desktop too, with two differences:
 
 ## Running it somewhere else
 
-[`packaging/umbrel`](packaging/umbrel) has an Umbrel community app store for the stack.
-It bundles its own pruned Core, because Umbrel's Bitcoin Node app does not enable the
-mining IPC interface an SV2 pool needs. It has not yet been installed on real umbrelOS
-hardware; the checklist is in that directory's README.
+[`packaging/umbrel`](packaging/umbrel) is an Umbrel community app store for the stack,
+published at [cdonnachie/sv2-app-store](https://github.com/cdonnachie/sv2-app-store).
+Add that URL under **App Store → Community App Stores** in umbrelOS to install it. The
+payout address is set from the app's own settings, so nothing needs editing over SSH.
+
+It bundles its own pruned Core so it works without changing another app's settings.
+Umbrel's Bitcoin Node app can now expose the mining IPC socket an SV2 pool needs, which
+would avoid a second chain; what that would take is written up in that directory's
+README. The package has been verified against umbreld's behaviour but not yet installed
+on real umbrelOS hardware.
 
 ## Development
 

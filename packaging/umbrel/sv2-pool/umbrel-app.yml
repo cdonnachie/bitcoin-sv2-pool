@@ -20,9 +20,8 @@ description: >-
   per-worker hashrate, every share and its difficulty, and lifetime history.
 
 
-  This app runs its own pruned Bitcoin Core (about 20 GB). It cannot share the
-  Bitcoin Node app's data, because a Stratum V2 pool builds block templates over
-  Core's mining IPC interface, which the Bitcoin Node app does not enable.
+  This app runs its own pruned Bitcoin Core (about 20 GB) so it works on its own,
+  without changing settings in the Bitcoin Node app.
 developer: cdonnachie
 website: https://github.com/cdonnachie/bitcoin-sv2-pool
 dependencies: []
@@ -37,3 +36,14 @@ submitter: cdonnachie
 submission: https://github.com/cdonnachie/bitcoin-sv2-pool
 releaseNotes: >-
   First release as an Umbrel app.
+
+# Lets the payout address be set from the app's settings in umbrelOS, so nobody has to
+# SSH in and edit the compose file. umbrelOS versions without this ignore the field and
+# fall back to the literal in docker-compose.yml.
+environment:
+  - name: POOL_PAYOUT_ADDRESS
+    services:
+      - pool
+      - dashboard
+    note: >-
+      The Bitcoin address paid when a miner's username does not carry a valid address of its own. Check it carefully: a block found while this is wrong pays whoever controls that address, and it cannot be undone. The pool will not start until this is set.

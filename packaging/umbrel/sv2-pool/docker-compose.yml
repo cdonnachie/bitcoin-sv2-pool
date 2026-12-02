@@ -1,14 +1,17 @@
 # ---------------------------------------------------------------------------------------
-# BEFORE YOU START THIS APP, set POOL_PAYOUT_ADDRESS below to your own Bitcoin address.
+# BEFORE YOU START THIS APP, set the payout address.
+#
+# Open the app's settings in umbrelOS and set POOL_PAYOUT_ADDRESS. The value saved there
+# overrides the placeholder below, so this file does not need editing.
 #
 # It is the address that receives a block found by a miner whose username does not carry
 # a valid address of its own. Leave the placeholder in place and the pool refuses to
 # start, rather than quietly mining to nobody.
 #
 # Each miner normally sets its own payout address as its username, so this is only the
-# fallback. After installing, edit this file at
+# fallback. On umbrelOS versions with no settings field for it, edit the placeholder in
 #   ~/umbrel/app-data/sv2-pool/docker-compose.yml
-# then restart the app.
+# and restart the app.
 # ---------------------------------------------------------------------------------------
 
 version: "3.7"
@@ -22,9 +25,10 @@ services:
       APP_HOST: sv2-pool_dashboard_1
       APP_PORT: 8080
 
-  # This app's own Bitcoin Core. It cannot use the Bitcoin Node app: a Stratum V2 pool
-  # gets its block templates over Core's mining IPC socket (-ipcbind), which that app
-  # does not enable, and it needs the data directory read-write to submit a solved block.
+  # This app's own Bitcoin Core, so it works without touching another app's settings.
+  # The Bitcoin Node app can now expose the same mining IPC socket, but only once the
+  # user enables it, and it documents a read-only mount while this pool is given its
+  # data directory read-write to write a solved block. See the packaging README.
   node:
     image: ghcr.io/cdonnachie/bitcoin-sv2-core:1.0.0@sha256:04c70da672db88f84de0d91e398921eae85287d96727030ab4ad7bfcc82da53f
     restart: unless-stopped
@@ -89,7 +93,8 @@ services:
         set -e
         case "$$POOL_PAYOUT_ADDRESS" in
           ""|replace-with-your-bitcoin-address)
-            echo "Set POOL_PAYOUT_ADDRESS in ~/umbrel/app-data/sv2-pool/docker-compose.yml, then restart this app." >&2
+            echo "Set POOL_PAYOUT_ADDRESS in this app's settings in umbrelOS, then restart it." >&2
+            echo "(On older umbrelOS, edit ~/umbrel/app-data/sv2-pool/docker-compose.yml instead.)" >&2
             exit 1 ;;
         esac
         # The authority key pair is read at start rather than through env_file, which

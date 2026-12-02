@@ -61,29 +61,61 @@ installing both.
 
 ## Why it bundles its own Bitcoin Core
 
-It would be better to use the Bitcoin Node app that an Umbrel user already runs, and
-this app deliberately does not. A Stratum V2 pool builds block templates over Bitcoin
-Core's **mining IPC interface** (`-ipcbind=unix`), and it needs the data directory
-read-write so it can write a solved block before submitting it.
+This app runs its own pruned node (about 20 GB) rather than using the Bitcoin Node app
+an Umbrel user already runs. That is worth revisiting: as of recent versions, the
+Bitcoin Node app *can* expose Core's mining IPC socket. Its `exports.sh` documents the
+contract:
 
-Umbrel's Bitcoin Node app does not enable `-ipcbind`: its compose file exposes RPC, ZMQ
-and P2P only. Until it does, there is no way to drive an SV2 template provider from it,
-so this app runs its own pruned node (about 20 GB) alongside.
+```sh
+export APP_BITCOIN_IPC_ENABLED="false"          # "true" once the user enables it
+export APP_BITCOIN_IPC_SOCKET_RELATIVE_PATH="node.sock"
+# Consumers should mount APP_BITCOIN_DATA_DIR read-only:
+#   ${APP_BITCOIN_DATA_DIR}:/root/.bitcoin:ro
+```
 
-If the Bitcoin Node app ever enables the mining IPC interface and shares its data
-directory writable, the `node` service here can be dropped and the app can declare
-`dependencies: [bitcoin]` instead. That is the single biggest improvement available to
-this package.
+So a `dependencies: [bitcoin]` version of this app is now possible, and would save every
+user a second 20 GB chain. Two things need checking first, and neither has been tested:
+
+1. **Read-only is the documented mount.** This pool is given its data directory
+   read-write because it writes a solved block before submitting it. Whether it works
+   against a read-only mount, where only the IPC socket is used, is unverified — and
+   getting that wrong fails exactly once, on the block you find.
+2. **The setting is off by default.** `APP_BITCOIN_IPC_ENABLED` is `"false"` until the
+   user turns IPC on in the Bitcoin Node app, so the app would have to detect that and
+   say so clearly rather than failing obscurely.
+
+Note also that Umbrel's own `sv2-ui` app depends on `bitcoin` and mounts its data
+directory read-only, but it runs client-side roles (Translator Proxy and Job Declarator
+Client), not a pool, so it is not evidence either way for this one.
+
+Until that is tested, bundling a node is the honest choice: it works without asking the
+user to change another app's settings.
 
 ## The payout address
 
-umbrelOS has no settings UI for arbitrary app configuration, so the address is a literal
-in `docker-compose.yml`. After installing, edit
-`~/umbrel/app-data/sv2-pool/docker-compose.yml`, replace
-`replace-with-your-bitcoin-address`, and restart the app.
+The manifest declares `POOL_PAYOUT_ADDRESS` as a user-editable environment variable, so
+it is set from the app's own settings in umbrelOS:
 
-The pool refuses to start while the placeholder is there, so a misconfigured install
-fails loudly instead of mining to an address nobody controls.
+```yaml
+environment:
+  - name: POOL_PAYOUT_ADDRESS
+    services: [pool, dashboard]
+    note: ...
+```
+
+umbreld applies the saved value onto each listed service
+(`service.environment[name] = value`), overriding the placeholder in
+`docker-compose.yml`. Nothing has to be edited over SSH, which also keeps the app within
+the official App Store standard that setup be possible from the browser alone.
+
+This was verified by injecting the value the way umbreld does: the pool then starts and
+both the pool and the dashboard receive the address. The compose file defines
+`environment` as a **map**, not a list, which matters — umbreld assigns by key.
+
+On an umbrelOS without this feature the field is ignored and the placeholder in
+`~/umbrel/app-data/sv2-pool/docker-compose.yml` applies, so the old path still works.
+Either way the pool refuses to start while the placeholder is there, so a misconfigured
+install fails loudly instead of mining to an address nobody controls.
 
 Note that this address is only the **fallback**: each miner sets its own payout address
 as its username, and blocks it finds pay that address directly. See "Who gets paid" in
