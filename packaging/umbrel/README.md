@@ -417,8 +417,18 @@ source with the URL
 http://sv2-pool_prometheus_1:9090
 ```
 
-then import `packaging/grafana/sv2-pool.json` from this repository and pick that data
-source when prompted. The dashboard charts pool hashrate, hashrate per worker, shares per
+then import the dashboard and pick that data source when prompted.
+
+Nobody needs this repository to get it. The dashboard's own page carries a **Charts in
+Grafana** panel showing that URL with a copy button and a link that downloads the
+dashboard JSON, which is built into the image from `packaging/grafana/sv2-pool.json` so
+there is only ever one copy of it. The panel appears only when `DASHBOARD_PROMETHEUS_URL`
+is set, which the Umbrel package does and the standalone stack does not.
+
+Grafana cannot be declared an optional dependency: umbrelOS has only `dependencies:`, a
+flat list of app IDs that must *all* be installed first, so listing `grafana` would stop
+this app installing for everyone who does not want charts. The packaging skill says the
+same -- do not list optional integrations there. The dashboard charts pool hashrate, hashrate per worker, shares per
 minute split by accepted and rejected, the reject ratio, blocks found and uptime.
 
 Two details that matter in the compose file:

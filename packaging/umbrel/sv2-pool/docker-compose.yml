@@ -231,6 +231,9 @@ services:
       # differ from the 3333 the container listens on.
       DASHBOARD_STRATUM_HOST: ${DEVICE_DOMAIN_NAME}
       DASHBOARD_STRATUM_PORT: ${APP_SV2_POOL_STRATUM_PORT:-3333}
+      # Shown on the dashboard's Grafana panel, with a link to download the dashboard
+      # JSON, so nobody needs the project's repository to set charts up.
+      DASHBOARD_PROMETHEUS_URL: http://sv2-pool_prometheus_1:9090
       DASHBOARD_POOL_LOG: /var/log/pool/pool.log
       DASHBOARD_POOL_KEY_FILE: /run/pool-keys/pool.env
       DASHBOARD_FIAT: USD

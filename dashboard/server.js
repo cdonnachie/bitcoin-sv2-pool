@@ -410,6 +410,9 @@ async function status() {
       host: process.env.DASHBOARD_STRATUM_HOST || null,
       port: Number(process.env.DASHBOARD_STRATUM_PORT) || 3333,
     },
+    // Where a Grafana on the same machine reaches the Prometheus that scrapes this pool.
+    // Only set where something actually runs one, so the panel stays hidden otherwise.
+    prometheusUrl: process.env.DASHBOARD_PROMETHEUS_URL || null,
     blockchain: blockchain.value || null,
     network: network.value || null,
     mining: mining.value || null,
@@ -498,6 +501,7 @@ function contentType(file) {
   // The favicon has to carry its real type: responses go out with nosniff, so an SVG
   // served as text/html is not rendered as an image by any browser.
   if (file.endsWith(".svg")) return "image/svg+xml";
+  if (file.endsWith(".json")) return "application/json; charset=utf-8";
   return "text/html; charset=utf-8";
 }
 

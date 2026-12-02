@@ -10,3 +10,6 @@ target/
 # Dashboard npm dependencies (installed in its Docker image).
 dashboard/node_modules/
 .pool-image-check.*
+
+# Built into the dashboard image from packaging/grafana; never committed here.
+dashboard/public/grafana/

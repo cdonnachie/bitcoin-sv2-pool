@@ -8,6 +8,9 @@ COPY dashboard/package.json dashboard/package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
 COPY dashboard/server.js dashboard/history.js dashboard/sharelog.js dashboard/pool-api.js dashboard/payout.js dashboard/auth.js dashboard/reset-password.js dashboard/preflight.js ./
 COPY dashboard/public ./public
+# The Grafana dashboard is served to the browser so nobody needs the repository to
+# import it. Copied from packaging/ rather than duplicated, so there is one copy.
+COPY packaging/grafana/sv2-pool.json ./public/grafana/sv2-pool.json
 
 EXPOSE 8080
 CMD ["node", "server.js"]

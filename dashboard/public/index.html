@@ -79,6 +79,22 @@
         </dl>
       </section>
 
+      <section class="panel" id="grafana-panel" aria-labelledby="grafana-heading" hidden>
+        <div class="section-heading">
+          <div><p class="eyebrow">METRICS</p><h2 id="grafana-heading">Charts in Grafana</h2></div>
+          <button type="button" id="copy-prometheus-url">Copy URL</button>
+        </div>
+        <p class="auth-note">This pool records its own metrics. To chart them, add a Prometheus
+          data source in Grafana with the URL below, then
+          <a id="grafana-download" href="grafana/sv2-pool.json" download="sv2-pool.json">download
+          the dashboard</a> and import it with <strong>Dashboards, New, Import</strong>. Grafana
+          asks which data source to use; pick the one you just added.</p>
+        <dl class="network-grid connect-grid">
+          <div class="connect-key"><dt>Prometheus data source URL</dt>
+            <dd><code id="prometheus-url">--</code></dd></div>
+        </dl>
+      </section>
+
       <section class="panel" id="history-panel" aria-labelledby="history-heading">
         <div class="section-heading">
           <div><p class="eyebrow">HISTORY</p><h2 id="history-heading">Pool Hashrate by Worker</h2></div>

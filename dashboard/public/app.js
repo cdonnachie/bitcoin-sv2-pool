@@ -191,6 +191,21 @@ function renderConnect(status) {
   wireCopyButton(button, () => key, { label: "Copy key", valueElement: byId("connect-key") });
 }
 
+// Shown only where something runs a Prometheus against this pool, which on Umbrel the
+// app does for itself. Keeps the whole setup inside the app: nobody needs the project's
+// repository to get the dashboard JSON.
+function renderGrafana(status) {
+  const url = status.prometheusUrl;
+  const panel = byId("grafana-panel");
+  panel.hidden = !url;
+  if (!url) return;
+  text("prometheus-url", url);
+  wireCopyButton(byId("copy-prometheus-url"), () => url, {
+    label: "Copy URL",
+    valueElement: byId("prometheus-url"),
+  });
+}
+
 function renderTarget(mining, blockchain, channels, chain, totals) {
   const sessionBest = Math.max(0, ...channels.map((channel) => Number(channel.best_diff) || 0));
   // Lifetime best from the history database when available, else this pool run.
@@ -245,6 +260,7 @@ function render(status) {
   renderTarget(status.mining, blockchain, shares.channels || [], status.chain, shares.totals);
   renderReward(status.reward, status.price, status.chain);
   renderConnect(status);
+  renderGrafana(status);
   const target = Number(status.mining?.next?.difficulty ?? status.mining?.difficulty) || 0;
   text("reward-odds", blockOdds(target, Number(pool.total_hashrate) || 0));
   renderShareEvents(shares);
