@@ -18,6 +18,7 @@
 
 const fs = require("node:fs/promises");
 const http = require("node:http");
+const net = require("node:net");
 const path = require("node:path");
 
 const fatal = (message) => {
@@ -101,6 +102,22 @@ function rpc(method, params = []) {
   });
 }
 
+// Resolves to null when the socket accepts a connection, or to the error explaining why
+// it does not. Opening and closing a connection is all that is needed to prove a listener
+// is there, which a stat() of the socket file cannot tell you.
+function connectError(path) {
+  return new Promise((resolve) => {
+    const socket = net.connect(path);
+    const finish = (error) => {
+      socket.destroy();
+      resolve(error);
+    };
+    socket.once("connect", () => finish(null));
+    socket.once("error", (error) => finish(error));
+    socket.setTimeout(5_000, () => finish(Object.assign(new Error("timed out"), { code: "ETIMEDOUT" })));
+  });
+}
+
 // Resolves to the settings to hand the pool, or to the reason it cannot yet.
 async function check() {
   let info;
@@ -149,14 +166,31 @@ async function check() {
     };
   }
 
-  // The socket's existence is the authoritative test, and the only one that notices the
-  // IPC setting being switched on while this is running: APP_BITCOIN_IPC_ENABLED is fixed
-  // when the compose file is rendered, so it can only explain a missing socket, never
-  // stand in for one. Core opens the socket on start, and the mount is live, so turning
-  // the setting on and letting that app restart is seen here without restarting this app.
-  try {
-    await fs.stat(socketPath);
-  } catch {
+  // Actually connecting is the authoritative test, and the only one that notices the IPC
+  // setting being switched on while this is running: APP_BITCOIN_IPC_ENABLED is fixed when
+  // the compose file is rendered, so it can only explain a missing socket, never stand in
+  // for one. The mount is live, so turning the setting on and letting that app restart is
+  // seen here without restarting this one.
+  //
+  // Connecting rather than stat()ing matters: a socket file outlives the process that
+  // opened it, so a Bitcoin Core that crashed on start leaves one behind that exists but
+  // refuses every connection. stat() passes on that, and the pool was then started only to
+  // fail with "Connection refused" and restart forever, with nothing saying why.
+  const socketError = await connectError(socketPath);
+  if (socketError && socketError.code === "ECONNREFUSED") {
+    return {
+      blocked:
+        `There is an IPC socket at ${socketPath} but nothing is listening on it, so Bitcoin Core is\n` +
+        "  not running. A socket file outlives the process that opened it, so this is what a node that\n" +
+        "  stopped, or crashed on start, looks like.\n" +
+        "  Read the Bitcoin Node app's own log for the reason. If it reports a corrupt index, turning off\n" +
+        "  Settings > Peer Settings > Block Filter Index there lets it start again, and mining never uses it.",
+    };
+  }
+  if (socketError && socketError.code !== "ENOENT") {
+    return { blocked: `Could not open the IPC socket at ${socketPath} -- ${socketError.message}.` };
+  }
+  if (socketError) {
     return {
       blocked: ipcEnabled
         ? `Bitcoin Core answers on RPC but there is no IPC socket at ${socketPath}.\n` +

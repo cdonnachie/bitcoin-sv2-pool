@@ -240,9 +240,15 @@ major to `data/pool/ipc.env`, which the pool sources at start.
 the dashboard image, and gates it through `service_completed_successfully`. It refuses to
 let the pool start when:
 
-- Bitcoin Core's IPC socket is not there — naming the IPC Mining Interface setting when
-  `APP_BITCOIN_IPC_ENABLED` is false, and asking for a restart of the Bitcoin Node app when
-  it is true;
+- Bitcoin Core's IPC socket does not accept a connection. It **connects** rather than
+  calling `stat()`, which matters: a unix socket file outlives the process that opened it,
+  so a Bitcoin Core that crashed on start leaves a socket behind that exists but refuses
+  every connection. A `stat()` passes on that, and the pool was then started only to fail
+  with `CannotConnectToUnixSocket(..., "Connection refused")` and restart forever with
+  nothing saying why. The three cases are told apart: `ECONNREFUSED` means the node is not
+  running and points at its own log; `ENOENT` names the IPC Mining Interface setting when
+  `APP_BITCOIN_IPC_ENABLED` is false, or asks for a restart of the Bitcoin Node app when it
+  is true;
 - its RPC cannot be reached, or rejects the credentials;
 - its Bitcoin Core serves no IPC schema the pool understands;
 - the chain Core reports disagrees with what the dependency exported;
@@ -255,11 +261,19 @@ the pool starts by itself once the node is ready. Only a broken install — a mi
 `BITCOIN_RPC_HOST` or `BITCOIN_RPC_USER`, meaning the dependency was never wired up — exits
 non-zero.
 
-The socket's existence is the authoritative test, deliberately. `APP_BITCOIN_IPC_ENABLED`
+A real connection to the socket is the authoritative test, deliberately. `APP_BITCOIN_IPC_ENABLED`
 is fixed when umbreld renders the compose file, so it can only ever *explain* a missing
 socket; it cannot notice the setting being switched on. The mount is live, so switching it
 on and letting the Bitcoin Node app restart is picked up without restarting this app. That
-is verified.
+is verified, as are the stale-socket and missing-socket cases, against real unix sockets on
+Linux.
+
+Note what this cannot cover: `preflight` is a one-shot gating the pool through
+`service_completed_successfully`, so if the node dies *after* it has passed, Compose does
+not re-run it and the pool simply restarts in a loop. The pool's log says
+`CannotConnectToUnixSocket(..., "Connection refused")` in that case, which means the same
+thing — look at the Bitcoin Node app, not at this one. Restarting this app re-runs the
+check and gives the longer explanation.
 
 ## Where the settings actually appear
 
