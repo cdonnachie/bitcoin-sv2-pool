@@ -443,14 +443,28 @@ Two details that matter in the compose file:
 Retention is 90 days or 512 MB, whichever comes first. The metrics are few and cheap:
 roughly 5 MB a month.
 
-The metric names come from `stratum-apps/src/monitoring/prometheus_metrics.rs`:
-`sv2_server_hashrate_total`, `sv2_server_channel_hashrate`, `sv2_server_channels`,
-`sv2_clients_total`, `sv2_server_shares_accepted_total`, `sv2_server_shares_rejected_total`,
-`sv2_server_blocks_found_total` and `sv2_uptime_seconds`.
+The pool exports the **`sv2_client_*`** family, not `sv2_server_*`. Both are defined in
+`stratum-apps/src/monitoring/prometheus_metrics.rs`, but a pool only ever emits the client
+one, counting the miners connected to it:
 
-Verified by running this exact service against a stub serving those metric names with the
-content type `pool_sv2` uses: the target came up healthy, every query the dashboard runs
-returned a value, and the database was written to the bind mount.
+```
+sv2_client_hashrate_total          sv2_client_channel_hashrate
+sv2_client_channels                sv2_clients_total
+sv2_client_shares_accepted_total   sv2_client_shares_rejected_total
+sv2_client_blocks_found_total      sv2_uptime_seconds
+```
+
+Labels matter as much as the names. `sv2_client_channel_hashrate` and both share counters
+carry `channel_id`, `client_id` and `user_identity`, and the rejected counter also carries
+`error_code`, so anything combining them has to `sum()` first or the division happens
+per-series. `user_identity` is the miner's payout address, which makes a better legend
+than a channel number.
+
+The dashboard shipped in 2.2.0 queried the `sv2_server_*` names, and every panel but
+uptime read "No data" on a real install. The names had been read from the source, where
+both families exist, and the stub used to test it was written from the same assumption, so
+it confirmed the assumption rather than the system. Every query is now checked against a
+real pool with a miner on it, through Grafana's own data source proxy.
 
 ## The coinbase tag
 
