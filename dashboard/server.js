@@ -5,6 +5,7 @@ const { openHistory } = require("./history");
 const { followShareLog } = require("./sharelog");
 const { poolApi } = require("./pool-api");
 const { openAuth } = require("./auth");
+const { createPayout } = require("./payout");
 
 // Sign-in is on unless DASHBOARD_AUTH=off. If the login database cannot be opened the
 // dashboard exits rather than serve pool data without protection.
@@ -38,6 +39,16 @@ const chains = {
 const networkName = process.env.DASHBOARD_NETWORK || "mainnet";
 const chain = chains[networkName];
 if (!chain) throw new Error(`Unsupported DASHBOARD_NETWORK: ${networkName}`);
+// Where to reach Core. The defaults are the bundled node in its own container; pointing
+// the stack at a node you already run overrides them (README "Using a node you already
+// run"). An explicit rpcuser/rpcpassword is for nodes that do not expose a cookie file.
+const rpc = {
+  host: process.env.BITCOIN_RPC_HOST || "bitcoin-node",
+  port: Number(process.env.BITCOIN_RPC_PORT || chain.rpcPort),
+  cookieFile: process.env.BITCOIN_RPC_COOKIE || chain.cookieFile,
+  user: process.env.BITCOIN_RPC_USER || "",
+  password: process.env.BITCOIN_RPC_PASSWORD || "",
+};
 // Lifetime history; the dashboard keeps working without it if the database cannot be opened.
 let historyDb = null;
 try {
@@ -112,13 +123,20 @@ function requestJson(options, body) {
   });
 }
 
+// Core rewrites its cookie file on every restart, so it is read for each call rather
+// than cached; an explicit user and password is used instead when one is configured.
+async function rpcAuthorization() {
+  if (rpc.user) return Buffer.from(`${rpc.user}:${rpc.password}`).toString("base64");
+  const cookie = (await fs.readFile(rpc.cookieFile, "utf8")).trim();
+  return Buffer.from(cookie).toString("base64");
+}
+
 async function bitcoinRpc(method, params = []) {
-  const cookie = (await fs.readFile(chain.cookieFile, "utf8")).trim();
-  const authorization = Buffer.from(cookie).toString("base64");
+  const authorization = await rpcAuthorization();
   const response = await requestJson(
     {
-      host: "bitcoin-node",
-      port: chain.rpcPort,
+      host: rpc.host,
+      port: rpc.port,
       path: "/",
       method: "POST",
       headers: {
@@ -167,9 +185,12 @@ function recordShareEvent(channel, type, count) {
   shareEvents.length = Math.min(shareEvents.length, 30);
 }
 
-// Mirrors SRI's PayoutMode parsing (stratum-apps/src/payout.rs) to show where each channel's
-// block reward goes. Core's validateaddress checks addresses against this node's chain.
-const poolAddress = process.env.DASHBOARD_POOL_ADDRESS || "";
+// Where each channel's block reward goes; see dashboard/payout.js. Core's validateaddress
+// settles whether an address is valid on the chain this node follows, and each answer is
+// cached because a username is re-checked on every pool sample.
+// POOL_PAYOUT_ADDRESS is the fallback so a packaged install (see packaging/umbrel)
+// can set the operator's address once for every service.
+const poolAddress = process.env.DASHBOARD_POOL_ADDRESS || process.env.POOL_PAYOUT_ADDRESS || "";
 const addressChecks = new Map();
 
 async function isValidAddress(address) {
@@ -181,28 +202,22 @@ async function isValidAddress(address) {
   return addressChecks.get(address);
 }
 
-async function payoutFor(identity) {
-  const toPool = (reason) => ({ mode: "pool", address: poolAddress, minerPercent: 0, reason });
-  // "<address>" or "<address>.<worker>": the whole reward goes to that address.
-  const legacy = identity.split(".")[0];
-  if (await isValidAddress(legacy)) return { mode: "miner", address: legacy, minerPercent: 100 };
+const payoutFor = createPayout({ poolAddress, isValidAddress });
 
-  const [prefix, kind, third, fourth] = identity.split("/");
-  if (prefix === "sri" && kind === "solo") {
-    return await isValidAddress(third)
-      ? { mode: "miner", address: third, minerPercent: 100 }
-      : { mode: "invalid", address: third || "", minerPercent: 0, reason: "invalid sri/solo address; the pool rejects this channel" };
-  }
-  if (prefix === "sri" && kind === "donate") {
-    if (fourth === undefined) return toPool("sri/donate: full donation to the pool");
-    const percentage = Number(third);
-    if (!Number.isInteger(percentage) || percentage < 1 || percentage > 99 || !(await isValidAddress(fourth))) {
-      return { mode: "invalid", address: fourth, minerPercent: 0, reason: "invalid sri/donate username; the pool rejects this channel" };
-    }
-    return { mode: "split", address: fourth, minerPercent: 100 - percentage, poolPercent: percentage };
-  }
-  if (prefix === "sri") return { mode: "invalid", address: "", minerPercent: 0, reason: "unknown sri/ username; the pool rejects this channel" };
-  return toPool("no valid address in the username");
+// The SV2 authority public key, which every miner has to be configured with. When the
+// dashboard is given the pool's key file it reads the public line once at startup and
+// shows it, so the operator does not have to go looking on disk for it. The secret key
+// on the next line is never read.
+const authorityKeyFile = process.env.DASHBOARD_POOL_KEY_FILE || "";
+let authorityPublicKey = null;
+if (authorityKeyFile) {
+  fs.readFile(authorityKeyFile, "utf8")
+    .then((text) => {
+      const match = /^POOL__AUTHORITY_PUBLIC_KEY=(.+)$/m.exec(text);
+      authorityPublicKey = match ? match[1].trim() : null;
+      if (!authorityPublicKey) console.warn(`No POOL__AUTHORITY_PUBLIC_KEY in ${authorityKeyFile}`);
+    })
+    .catch((error) => console.warn(`Pool key file ${authorityKeyFile}: ${error.message}`));
 }
 
 // Per-channel history of submitted work over the last 10 minutes. The pool only reports a
@@ -372,6 +387,7 @@ async function status() {
   const results = [blockchain, mining, reward, network, pool, health, bitaxes, shares];
   return {
     chain: networkName,
+    authorityPublicKey,
     blockchain: blockchain.value || null,
     network: network.value || null,
     mining: mining.value || null,

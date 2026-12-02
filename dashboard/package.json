@@ -1,10 +1,15 @@
 {
-  "name": "bitcoin-v2solo-dashboard",
+  "name": "bitcoin-sv2-dashboard",
   "private": true,
   "license": "MIT",
   "description": "Mining dashboard for the Bitcoin V2 Solo Pool stack",
   "main": "server.js",
-  "engines": { "node": ">=22.13" },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "test": "node --test --test-reporter=spec test/*.test.js"
+  },
   "dependencies": {
     "@simplewebauthn/server": "^13.0.0"
   }

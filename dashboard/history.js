@@ -293,7 +293,13 @@ function openHistory(file) {
     q.purgeChannels.run(now - 7 * DAY_MS);
   }
 
-  return { record, worker, summary, history, workers, events, recordShares, recentShares, sharesSince, logPosition, purge };
+  // The dashboard holds the database open for its whole life; close() is for tests and
+  // for any caller that needs the file released (Windows keeps it locked until then).
+  function close() {
+    db.close();
+  }
+
+  return { record, worker, summary, history, workers, events, recordShares, recentShares, sharesSince, logPosition, purge, close };
 }
 
 module.exports = { openHistory };

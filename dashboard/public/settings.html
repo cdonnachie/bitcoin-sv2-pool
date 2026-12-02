@@ -54,6 +54,17 @@
           <code>docker exec bitcoin-v2solo-dashboard node reset-password.js</code> on the server.</p>
       </section>
 
+      <section class="panel" aria-labelledby="pool-key-heading" id="pool-key-panel" hidden>
+        <div class="section-heading">
+          <div><p class="eyebrow">MINERS</p><h2 id="pool-key-heading">Pool Authority Key</h2></div>
+          <button type="button" id="copy-pool-key">Copy</button>
+        </div>
+        <p class="auth-note">Every miner is configured with this public key, alongside the pool
+          host and port. It is safe to share. The matching secret key stays on the server and
+          must be backed up: generating a new pair changes the key every miner trusts.</p>
+        <p><code id="pool-key-value"></code></p>
+      </section>
+
       <p id="settings-message" class="auth-error" role="status"></p>
     </main>
     <script src="passkey.js"></script>

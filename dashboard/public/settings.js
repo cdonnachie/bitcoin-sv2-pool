@@ -96,4 +96,28 @@ byId("sign-out-all").addEventListener("click", async () => {
   location.replace("/login.html");
 });
 
+// The SV2 authority public key, shown only when the dashboard has been given the pool's
+// key file (DASHBOARD_POOL_KEY_FILE). Without it the panel stays hidden.
+async function loadPoolKey() {
+  const response = await fetch("/api/status", { headers: { Accept: "application/json" } });
+  if (!response.ok) return;
+  const { authorityPublicKey } = await response.json();
+  if (!authorityPublicKey) return;
+  document.getElementById("pool-key-value").textContent = authorityPublicKey;
+  document.getElementById("pool-key-panel").hidden = false;
+  document.getElementById("copy-pool-key").addEventListener("click", async () => {
+    const button = document.getElementById("copy-pool-key");
+    try {
+      await navigator.clipboard.writeText(authorityPublicKey);
+      button.textContent = "Copied";
+    } catch {
+      // Clipboard access needs a secure context; the key is on screen to copy by hand.
+      button.textContent = "Select it above";
+    }
+    setTimeout(() => { button.textContent = "Copy"; }, 2000);
+  });
+}
+
+loadPoolKey().catch(() => {});
+
 load().catch((error) => message(error.message));
