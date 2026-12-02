@@ -18,7 +18,7 @@ jobs:
     name: Dashboard tests
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -38,7 +38,7 @@ jobs:
     name: Compose files
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Interpolation needs the required variables; the values are never used.
       - name: Write a throwaway .env
         run: |
@@ -77,7 +77,7 @@ jobs:
           - platform: linux/arm64
             runner: ubuntu-24.04-arm
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@v3
       - name: Build bitcoin-node
         uses: docker/build-push-action@v6
@@ -138,7 +138,7 @@ jobs:
     name: Pinned pool image still matches the dashboard
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Check the pool image compose.yaml pins
         run: |
           image=$(grep -o 'stratumv2/pool_sv2@sha256:[a-f0-9]\{64\}' compose.yaml | head -1)
