@@ -4,7 +4,7 @@ storage:
   dataRoot: data
 category: bitcoin
 name: Stratum V2 Solo Pool
-version: "2.2.0"
+version: "2.2.1"
 tagline: Solo mine to your own address with a Stratum V2 pool
 description: >-
   A solo mining pool for Stratum V2 miners such as the Bitaxe, built on the Bitcoin
@@ -96,36 +96,23 @@ defaultPassword: ""
 submitter: cdonnachie
 submission: https://github.com/cdonnachie/bitcoin-sv2-pool
 releaseNotes: >-
-  Two home screen widgets: one for hashrate, workers and shares, and one for
-  the next block's reward. Add them from the widget picker on your home
-  screen.
+  Fixes the two home screen widgets, which showed only dashes. They now
+  fill in with hashrate, workers, shares and the next block's reward.
 
 
-  The pool's metrics are now recorded, so you can chart them in the Grafana
-  app. Add a Prometheus data source pointing at
-  http://sv2-pool_prometheus_1:9090 and import the dashboard from the
-  project's packaging/grafana folder.
+  The Grafana dashboard can also be set up without leaving this app. Open
+  the dashboard and look for Charts in Grafana: it shows the data source
+  URL to paste into Grafana, with a button to copy it, and a link to
+  download the dashboard to import.
 
 
-  You can also now set the text written into the coinbase of any block this
-  pool finds, and the currency the next block's reward is valued in. Put just
-  your name in the coinbase text: it reaches the chain as Sv2/your-name/,
-  because the Stratum V2 library adds the Sv2 prefix itself.
+  Previous Stratum V2 Solo Pool 2.2.0 release notes:
 
 
-  Copying the authority key now works. The dashboard is served over plain
-  HTTP on your local network, where the browser clipboard API is not
-  available, so the Copy button used to tell you to select the text by hand
-  instead of copying it.
-
-
-  Previous Stratum V2 Solo Pool 2.1.2 release notes:
-
-
-  When Bitcoin Core is not running, this app now says so and waits, instead
-  of starting the pool and letting it restart forever. The dashboard also
-  shows the host, port and SV2 authority public key together in a Connect a
-  Miner panel, and its colours follow the chain your node is on.
+  Two home screen widgets, and the pool's metrics are now recorded so you
+  can chart them in the Grafana app. You can also set the text written into
+  the coinbase of any block this pool finds, and the currency the next
+  block's reward is valued in. Copying the authority key now works.
 
 
 # Lets the payout address be set from the app's settings in umbrelOS, so nobody has to
