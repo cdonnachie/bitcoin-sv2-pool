@@ -112,7 +112,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
       - name: Build bitcoin-node
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: docker/bitcoin.Dockerfile
@@ -131,7 +131,7 @@ jobs:
           [ "$actual" = "$expected" ] || { echo "wrong architecture in the image"; exit 1; }
           docker run --rm --entrypoint bitcoin sv2-core:ci --version | head -1
       - name: Build dashboard
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: docker/dashboard.Dockerfile
@@ -196,7 +196,7 @@ jobs:
             console.log('icon present, ' + svg.length + ' bytes');
           "
       - name: Build sv2-keygen
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: docker/sv2-keygen.Dockerfile
