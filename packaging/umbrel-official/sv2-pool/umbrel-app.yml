@@ -38,7 +38,7 @@ environment:
       The port your miners connect to. Change it only if something else on your Umbrel already uses 3333, such as Bleskomat Server. Restart this app after changing it, and point your miners at the new port. Stratum V2 UI does not conflict: its miners connect on 34255.
 category: bitcoin
 name: Stratum V2 Solo Pool
-version: "2.2.4"
+version: "2.2.5"
 tagline: Solo mine to your own address with a Stratum V2 pool
 description: >-
   A solo mining pool for Stratum V2 miners such as the Bitaxe, built on the Bitcoin

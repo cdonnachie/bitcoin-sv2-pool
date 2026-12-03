@@ -4,7 +4,7 @@ storage:
   dataRoot: data
 category: bitcoin
 name: Stratum V2 Solo Pool
-version: "2.2.4"
+version: "2.2.5"
 tagline: Solo mine to your own address with a Stratum V2 pool
 description: >-
   A solo mining pool for Stratum V2 miners such as the Bitaxe, built on the Bitcoin
@@ -96,24 +96,30 @@ defaultPassword: ""
 submitter: cdonnachie
 submission: https://github.com/cdonnachie/bitcoin-sv2-pool
 releaseNotes: >-
+  Your charts and history now say which network they came from. Switching
+  your Bitcoin Node app between mainnet, testnet4, signet or regtest used
+  to run everything into one series, so a year of real mining and an
+  afternoon of testing averaged together and a signet block counted as a
+  block found.
+
+
+  Grafana now has a Chain selector, and the dashboard keeps its history
+  separately for each network: switch away and back, and the first one is
+  exactly as you left it. History recorded before this update has no
+  network recorded and shows under "All".
+
+
+  The home screen widget also no longer says "Ready to mine" while mining
+  is blocked, and names the network your node is actually on.
+
+
+  Previous Stratum V2 Solo Pool 2.2.4 release notes:
+
+
   The app now starts even when your Bitcoin Node app is still syncing,
   instead of failing or sitting on "Starting". The dashboard says on its
   front page why mining has not begun, and mining starts by itself once
-  your node is ready. A first sync of a new node takes hours, and nothing
-  needs doing while it runs.
-
-
-  The dashboard also tells you now when the Bitcoin Node app has been
-  switched to a different network. This app does not follow that by
-  itself, because a payout address belongs to one chain: check your
-  address is valid on the new network, then restart this app.
-
-
-  Previous Stratum V2 Solo Pool 2.2.3 release notes:
-
-
-  Fixes the app getting stuck on "Starting", with Stop, Restart and
-  Update all greyed out, when the pool could not start.
+  your node is ready.
 
 
 # Lets the payout address be set from the app's settings in umbrelOS, so nobody has to
