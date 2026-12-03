@@ -417,6 +417,7 @@ async function miningGate(blockchain) {
     return {
       available: false,
       severity: "wait",
+      short: "Node unreachable",
       summary: "Cannot reach Bitcoin Core",
       detail: "The Bitcoin Node app may be starting, restarting or stopped. This clears on its own once it answers.",
     };
@@ -431,6 +432,7 @@ async function miningGate(blockchain) {
     return {
       available: false,
       severity: "action",
+      short: `Restart for ${coreChain}`,
       summary: `Your Bitcoin Node app is on ${coreChain}, but this app started on ${networkName}`,
       detail:
         `Restart this app to follow the change. Check your payout address first: it has to be valid on ${coreChain}, ` +
@@ -445,6 +447,7 @@ async function miningGate(blockchain) {
     return {
       available: false,
       severity: "wait",
+      short: "Syncing",
       summary: `Bitcoin Core is still syncing -- ${progress}%`,
       detail:
         `Block ${blockchain.blocks} of about ${blockchain.headers}. Mining on a tip the network has moved past would ` +
@@ -459,6 +462,7 @@ async function miningGate(blockchain) {
     return {
       available: false,
       severity: "wait",
+      short: "Checking your node",
       summary: "Checking your Bitcoin Node app",
       detail: "The first check has not reported yet. This is normal for a few seconds after a start.",
     };
@@ -470,12 +474,13 @@ async function miningGate(blockchain) {
       // an unsupported Core version, a socket nothing listens on. All need a change in
       // the Bitcoin Node app, so none of them clear on their own.
       severity: "action",
+      short: "Mining unavailable",
       summary: preflight.summary || "Waiting for your Bitcoin Node app",
       detail: preflight.detail || "",
     };
   }
 
-  return { available: true, severity: "ok", summary: "Mining", detail: "" };
+  return { available: true, severity: "ok", short: "Ready to mine", summary: "Mining", detail: "" };
 }
 
 async function status() {
@@ -559,16 +564,24 @@ async function widgetReward() {
     blockReward().catch(() => null),
     bitcoinRpc("getblockchaininfo").catch(() => null),
   ]);
+  const gate = await miningGate(chain);
+  // The reward and height below come from the node's own block template, so the chain
+  // named here has to be the node's too, not the one this app was started for. They are
+  // the same except when the Bitcoin Node app's network changed under a running pool --
+  // which is exactly when a card reading "signet" over testnet4's numbers misleads.
+  const coreChain = chain ? CORE_CHAIN_NAMES[chain.chain] || chain.chain : networkName;
   const progress = Math.min(1, Math.max(0, Number(chain?.verificationprogress) || 0));
-  const syncing = chain?.initialblockdownload !== false;
   return {
     type: "text-with-progress",
     refresh: "60s",
     link: "",
-    title: `Next block · ${networkName}`,
+    title: `Next block · ${coreChain}`,
     text: reward ? `${(reward.coinbaseValue / 1e8).toFixed(4)} BTC` : "--",
     subtext: reward ? `height ${reward.height}, ${reward.transactions} txs` : "waiting for a template",
-    progressLabel: syncing ? "Syncing" : "Ready to mine",
+    // "Ready to mine" has to mean it. Sync alone does not: the home screen said the pool
+    // was ready while the dashboard three inches away showed a red banner saying mining
+    // was blocked. Both now answer from the same gate.
+    progressLabel: gate.short,
     progress,
   };
 }
