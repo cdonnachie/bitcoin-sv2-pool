@@ -6,7 +6,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { openHistory } = require("../history");
+const { openHistory, chainHistoryFile } = require("../history");
 
 const MINUTE = 60_000;
 const DAY = 24 * 3600_000;
@@ -169,4 +169,51 @@ test("an existing database is reopened without losing its totals", (t) => {
   const reopened = openHistory(file);
   assert.equal(reopened.worker(WORKER, now).accepted, 40);
   reopened.close();
+});
+
+// Switching the Bitcoin Node app's network must not blend two chains' lifetime totals into
+// one unreadable history, and must not throw the old chain's away either.
+test("history keeps one database per chain", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "v2solo-chain-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const base = path.join(dir, "history.db");
+
+  assert.equal(chainHistoryFile(base, "testnet4"), path.join(dir, "history-testnet4.db"));
+  assert.equal(chainHistoryFile(base, "mainnet"), path.join(dir, "history-mainnet.db"));
+});
+
+test("a database from before the split is adopted by the running chain, write-ahead log and all", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "v2solo-chain-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const base = path.join(dir, "history.db");
+  fs.writeFileSync(base, "legacy");
+  fs.writeFileSync(base + "-wal", "uncheckpointed");
+  fs.writeFileSync(base + "-shm", "shared");
+
+  const adopted = chainHistoryFile(base, "signet");
+  assert.equal(adopted, path.join(dir, "history-signet.db"));
+  assert.equal(fs.readFileSync(adopted, "utf8"), "legacy");
+  // The -wal holds transactions committed before an unclean stop; leaving it behind under
+  // the old name would silently drop them.
+  assert.equal(fs.readFileSync(adopted + "-wal", "utf8"), "uncheckpointed");
+  assert.equal(fs.readFileSync(adopted + "-shm", "utf8"), "shared");
+  assert.equal(fs.existsSync(base), false);
+});
+
+test("switching chains and back leaves each history where it was", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "v2solo-chain-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const base = path.join(dir, "history.db");
+
+  // A long-running mainnet install upgrades: its database is adopted as mainnet's.
+  fs.writeFileSync(base, "mainnet totals");
+  assert.equal(fs.readFileSync(chainHistoryFile(base, "mainnet"), "utf8"), "mainnet totals");
+
+  // Switched to testnet4: a fresh database, and the legacy file is not stolen a second time.
+  const testnet = chainHistoryFile(base, "testnet4");
+  assert.equal(fs.existsSync(testnet), false);
+  fs.writeFileSync(testnet, "testnet totals");
+
+  // Switched back: the mainnet history is exactly as it was left.
+  assert.equal(fs.readFileSync(chainHistoryFile(base, "mainnet"), "utf8"), "mainnet totals");
 });

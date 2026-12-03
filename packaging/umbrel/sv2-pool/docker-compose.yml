@@ -216,6 +216,12 @@ services:
           echo "  - job_name: sv2-pool"
           echo "    static_configs:"
           echo "      - targets: ['pool:9090']"
+          echo "        labels:"
+          # The pool's own metrics say nothing about which chain they describe, so a
+          # series would run straight through a network change and read as one history.
+          # Stamping the chain here splits them: samples from before a switch keep the
+          # old label, new ones get the new, and no query can silently blend the two.
+          echo "          chain: '${APP_BITCOIN_NETWORK}'"
         } > /etc/prometheus/prometheus.yml
         exec /bin/prometheus \
           --config.file=/etc/prometheus/prometheus.yml \

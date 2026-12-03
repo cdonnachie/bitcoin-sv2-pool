@@ -13,6 +13,28 @@ const SAME_POOL_RUN_SECS = 30;
 // lifetime totals but left out of the per-minute series rather than drawn as a spike.
 const MAX_SAMPLE_GAP_MS = 2 * 60_000;
 
+// One database per chain. Lifetime totals mean nothing across a network change -- a block
+// found on signet is not a block, and a best share difficulty from regtest flatters a
+// mainnet record -- so a single file would make both histories unreadable. A file per
+// chain also means switching to testnet4 and back leaves the mainnet history untouched.
+//
+// Databases written before the split carry no chain. The first start after the upgrade
+// adopts one as the chain running at that moment: right for anyone who never switched,
+// and no worse than the blend they already had for anyone who did.
+function chainHistoryFile(file, chain) {
+  const extension = path.extname(file);
+  const perChain = path.join(path.dirname(file), `${path.basename(file, extension)}-${chain}${extension}`);
+  if (fs.existsSync(perChain) || !fs.existsSync(file)) return perChain;
+  // WAL mode leaves -wal and -shm beside the database, and after an unclean stop the -wal
+  // still holds committed transactions. Renaming the database without them would strand
+  // that data under a name SQLite no longer looks for, so all three move together.
+  for (const suffix of ["", "-wal", "-shm"]) {
+    if (fs.existsSync(file + suffix)) fs.renameSync(file + suffix, perChain + suffix);
+  }
+  console.log(`History: ${file} predates the per-chain split; adopted as ${chain}'s (${perChain}).`);
+  return perChain;
+}
+
 function openHistory(file) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const db = new DatabaseSync(file);
@@ -302,4 +324,4 @@ function openHistory(file) {
   return { record, worker, summary, history, workers, events, recordShares, recentShares, sharesSince, logPosition, purge, close };
 }
 
-module.exports = { openHistory };
+module.exports = { openHistory, chainHistoryFile };

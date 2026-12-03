@@ -98,8 +98,8 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sv2_client_hashrate_total",
-          "legendFormat": "hashrate"
+          "expr": "sv2_client_hashrate_total{chain=~\"$chain\"}",
+          "legendFormat": "{{chain}}"
         }
       ]
     },
@@ -160,8 +160,8 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum(sv2_client_channels)",
-          "legendFormat": "channels"
+          "expr": "sum by (chain) (sv2_client_channels{chain=~\"$chain\"})",
+          "legendFormat": "{{chain}}"
         }
       ]
     },
@@ -222,8 +222,8 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sv2_client_blocks_found_total",
-          "legendFormat": "blocks"
+          "expr": "sv2_client_blocks_found_total{chain=~\"$chain\"}",
+          "legendFormat": "{{chain}}"
         }
       ]
     },
@@ -290,8 +290,8 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum(sv2_client_shares_rejected_total) / clamp_min(sum(sv2_client_shares_accepted_total) + sum(sv2_client_shares_rejected_total), 1)",
-          "legendFormat": "rejected"
+          "expr": "sum by (chain) (sv2_client_shares_rejected_total{chain=~\"$chain\"}) / clamp_min(sum by (chain) (sv2_client_shares_accepted_total{chain=~\"$chain\"}) + sum by (chain) (sv2_client_shares_rejected_total{chain=~\"$chain\"}), 1)",
+          "legendFormat": "{{chain}}"
         }
       ]
     },
@@ -346,8 +346,8 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sv2_client_hashrate_total",
-          "legendFormat": "pool"
+          "expr": "sv2_client_hashrate_total{chain=~\"$chain\"}",
+          "legendFormat": "{{chain}}"
         }
       ]
     },
@@ -402,8 +402,8 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sv2_client_channel_hashrate",
-          "legendFormat": "{{user_identity}}"
+          "expr": "sv2_client_channel_hashrate{chain=~\"$chain\"}",
+          "legendFormat": "{{user_identity}} ({{chain}})"
         }
       ]
     },
@@ -485,8 +485,8 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum(rate(sv2_client_shares_accepted_total[5m])) * 60",
-          "legendFormat": "accepted"
+          "expr": "sum by (chain) (rate(sv2_client_shares_accepted_total{chain=~\"$chain\"}[5m])) * 60",
+          "legendFormat": "accepted {{chain}}"
         },
         {
           "refId": "B",
@@ -494,8 +494,8 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum(rate(sv2_client_shares_rejected_total[5m])) * 60",
-          "legendFormat": "rejected"
+          "expr": "sum by (chain) (rate(sv2_client_shares_rejected_total{chain=~\"$chain\"}[5m])) * 60",
+          "legendFormat": "rejected {{chain}}"
         }
       ]
     },
@@ -544,10 +544,39 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sv2_uptime_seconds",
-          "legendFormat": "uptime"
+          "expr": "sv2_uptime_seconds{chain=~\"$chain\"}",
+          "legendFormat": "{{chain}}"
         }
       ]
     }
-  ]
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "chain",
+        "label": "Chain",
+        "description": "Which Bitcoin network these samples came from. The pool's own metrics carry no chain, so the label is added by the scrape job. Samples recorded before that label existed have no chain and show up only under All.",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${DS_PROMETHEUS}"
+        },
+        "definition": "label_values(sv2_uptime_seconds, chain)",
+        "query": "label_values(sv2_uptime_seconds, chain)",
+        "includeAll": true,
+        "allValue": ".*",
+        "multi": false,
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "$__all"
+        },
+        "options": [],
+        "refresh": 1,
+        "sort": 1,
+        "hide": 0,
+        "skipUrlSync": false
+      }
+    ]
+  }
 }

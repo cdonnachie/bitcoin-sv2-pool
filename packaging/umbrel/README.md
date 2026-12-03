@@ -482,6 +482,26 @@ this app installing for everyone who does not want charts. The packaging skill s
 same -- do not list optional integrations there. The dashboard charts pool hashrate, hashrate per worker, shares per
 minute split by accepted and rejected, the reject ratio, blocks found and uptime.
 
+### Every sample says which chain it came from
+
+`pool_sv2`'s metrics carry no chain. Change the Bitcoin Node app's network and the series
+run straight through the switch, so a year of mainnet hashrate and an afternoon of regtest
+read as one history -- and "blocks found" stops meaning anything at all.
+
+The scrape job therefore stamps `chain: ${APP_BITCOIN_NETWORK}` onto every target, so a
+switch ends the old series and starts new ones. The shipped dashboard has a **Chain**
+variable over `label_values(sv2_uptime_seconds, chain)` and every panel is scoped to it,
+aggregating `by (chain)` so no stat can silently blend two networks. Its `All` value is
+the regex `.*`, which matches a series whose `chain` label is absent as well as one that
+has it -- that is what keeps history recorded before this label existed visible.
+
+The dashboard's own SQLite history does the same thing by file: `history-<chain>.db`, one
+per network. Switch to testnet4 and the totals start clean; switch back and the mainnet
+history is exactly where it was left. A database written before the split is adopted by
+whichever chain is running at the first start after the upgrade, together with its `-wal`
+and `-shm` -- renaming the database alone would strand transactions committed before an
+unclean stop.
+
 Two details that matter in the compose file:
 
 - **It runs as root.** `prom/prometheus` runs as `nobody` (65534), and umbreld pre-creates

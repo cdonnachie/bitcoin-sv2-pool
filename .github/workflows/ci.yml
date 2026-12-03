@@ -105,6 +105,45 @@ jobs:
               sys.exit(1)
           print('pool waits for preflight in its entrypoint, not through depends_on')
           PY
+      # pool_sv2's metrics carry no chain of their own. Without the scrape label a network
+      # change leaves one unbroken series, so mainnet and regtest hashrate average together
+      # and "blocks found" counts a signet block as a block. The label and the dashboard's
+      # use of it have to stay in step, which is what this checks.
+      - name: Metrics must say which chain they came from
+        run: |
+          python3 - <<'PY'
+          import json, sys, yaml
+          problems = []
+
+          compose = yaml.safe_load(open('packaging/umbrel/sv2-pool/docker-compose.yml'))
+          entrypoint = ' '.join(compose['services']['prometheus']['entrypoint'])
+          if 'chain: ' not in entrypoint or 'APP_BITCOIN_NETWORK' not in entrypoint:
+              problems.append('the Prometheus scrape job no longer stamps chain: ${APP_BITCOIN_NETWORK}')
+
+          dashboard = json.load(open('packaging/grafana/sv2-pool.json'))
+          variables = {v['name']: v for v in dashboard.get('templating', {}).get('list', [])}
+          chain = variables.get('chain')
+          if not chain:
+              problems.append('the Grafana dashboard has no chain variable')
+          elif chain.get('allValue') != '.*':
+              # A bare "All" expands to a join of the known values, which cannot match a
+              # series recorded before the label existed. ".*" matches an absent label too.
+              problems.append('the chain variable needs allValue ".*" or it hides pre-label history')
+
+          for panel in dashboard['panels']:
+              for target in panel['targets']:
+                  expr = target['expr']
+                  if 'chain=~"$chain"' not in expr:
+                      problems.append(f'panel {panel["title"]!r} is not scoped to $chain: {expr}')
+                  elif expr.startswith('sum(') :
+                      problems.append(f'panel {panel["title"]!r} aggregates across chains; use sum by (chain)')
+
+          if problems:
+              for problem in problems:
+                  print('  - ' + problem, file=sys.stderr)
+              sys.exit(1)
+          print('every scraped sample is labelled with its chain, and every panel is scoped to it')
+          PY
       # Fields the official App Store never uses: icons and gallery images are hosted in
       # Umbrel's own assets repo, and no app in the store sets installSize.
       - name: Official manifest omits community-only fields

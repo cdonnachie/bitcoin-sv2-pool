@@ -1,7 +1,7 @@
 const fs = require("node:fs/promises");
 const http = require("node:http");
 const path = require("node:path");
-const { openHistory } = require("./history");
+const { openHistory, chainHistoryFile } = require("./history");
 const { followShareLog } = require("./sharelog");
 const { poolApi } = require("./pool-api");
 const { openAuth } = require("./auth");
@@ -57,7 +57,7 @@ const rpc = {
 // Lifetime history; the dashboard keeps working without it if the database cannot be opened.
 let historyDb = null;
 try {
-  historyDb = openHistory(process.env.DASHBOARD_DB || "/var/lib/dashboard/history.db");
+  historyDb = openHistory(chainHistoryFile(process.env.DASHBOARD_DB || "/var/lib/dashboard/history.db", networkName));
   historyDb.purge(Date.now());
   setInterval(() => historyDb.purge(Date.now()), 3600_000);
 } catch (error) {
