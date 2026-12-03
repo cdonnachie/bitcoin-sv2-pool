@@ -4,7 +4,7 @@ storage:
   dataRoot: data
 category: bitcoin
 name: Stratum V2 Solo Pool
-version: "2.2.2"
+version: "2.2.3"
 tagline: Solo mine to your own address with a Stratum V2 pool
 description: >-
   A solo mining pool for Stratum V2 miners such as the Bitaxe, built on the Bitcoin
@@ -96,23 +96,18 @@ defaultPassword: ""
 submitter: cdonnachie
 submission: https://github.com/cdonnachie/bitcoin-sv2-pool
 releaseNotes: >-
+  Fixes the app getting stuck on "Starting", with Stop, Restart and Update all
+  greyed out, when the pool could not start. It now gives up after five minutes
+  and reports the failure, which leaves the app in a state you can act on. The
+  log says what it was waiting for.
+
+
+  Previous Stratum V2 Solo Pool 2.2.2 release notes:
+
+
   Fixes the Grafana dashboard, where every panel but uptime read "No data".
-  It asked for metric names the pool does not publish. Re-import the
-  dashboard from the Charts in Grafana panel to pick up the corrected one.
-
-
-  Also fixes the pool never starting when your Bitcoin Node app is set to
-  regtest. It reported "still syncing (0.00%)" forever, because a fresh
-  regtest chain has no blocks until something mines them, which is this
-  pool's job.
-
-
-  Previous Stratum V2 Solo Pool 2.2.1 release notes:
-
-
-  Fixes the two home screen widgets, which showed only dashes. The Grafana
-  dashboard can also be set up without leaving this app: open the dashboard
-  and look for Charts in Grafana.
+  Re-import the dashboard from the Charts in Grafana panel to pick up the
+  corrected one. Also fixes the pool never starting on regtest.
 
 
 # Lets the payout address be set from the app's settings in umbrelOS, so nobody has to
