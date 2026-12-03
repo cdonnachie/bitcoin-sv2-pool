@@ -143,6 +143,21 @@ pool list.
 Nothing else is published. Since 2.0.0 this app runs no Bitcoin Core of its own, so the
 old conflict with the Bitcoin Node app over port 8333 cannot arise.
 
+The manifest's `port:` is the other host binding, and it is not published by the compose
+file: umbreld binds it for the app proxy, from `port:` alone. It was 8080 until 2.2.6,
+which could not coexist with Umbrel's **Lightning** app -- lnd's REST interface is
+`APP_LIGHTNING_NODE_REST_PORT="8080"` in that app's `exports.sh`, published straight to
+the host. Whichever app started second failed to bind.
+
+The original check for a free port only compared against other apps' `port:` fields,
+where 8080 genuinely is unused by all 430 of them. That is the wrong set: an app can take
+a host port from its `exports.sh` or from a literal in its compose file without ever
+declaring it as `port:`. All three are now checked in CI, against a shallow clone of
+`umbrel-apps`, and 553 ports turn out to be claimed rather than 430. The app proxy moved
+to **21333**, free in all three sets. A network failure skips that check rather than
+failing it -- it guards our own choice, and an unrelated change should not go red because
+GitHub was briefly unreachable.
+
 ### Making the miner port settable
 
 umbrelOS has no native way to let a user set a published port. A declared `environment`

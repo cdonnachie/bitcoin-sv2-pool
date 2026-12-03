@@ -157,6 +157,48 @@ jobs:
           grep -q '^releaseNotes: ""' packaging/umbrel-official/sv2-pool/umbrel-app.yml \
             || { echo 'official manifest needs releaseNotes: "" until it ships' >&2; exit 1; }
           echo "official manifest fields are correct"
+      # The dashboard shipped on 8080 and could not be installed beside the Lightning app,
+      # which publishes 8080 for lnd's REST API. The original check only compared against
+      # other apps' `port:` fields, where 8080 is indeed free -- it missed that an app can
+      # bind a host port straight from its compose file or its exports.sh. All three sets
+      # are checked here. A network failure skips rather than fails: this guards our own
+      # choice, and an unrelated PR should not go red because GitHub was briefly unreachable.
+      - name: The app-proxy port must be free across the official store
+        run: |
+          # A leftover directory would make the clone fail and be read as "unreachable",
+          # skipping the check silently. Only a real network failure should skip.
+          rm -rf /tmp/umbrel-apps
+          if ! git clone --depth 1 -q https://github.com/getumbrel/umbrel-apps.git /tmp/umbrel-apps; then
+            echo "::notice::could not reach umbrel-apps; skipping the port registry check"
+            exit 0
+          fi
+          python3 - <<'PY'
+          import os, re, sys, yaml
+          ours = yaml.safe_load(open('packaging/umbrel/sv2-pool/umbrel-app.yml'))['port']
+          root = '/tmp/umbrel-apps'
+          holders = {}
+          def claim(port, app, how):
+              holders.setdefault(int(port), []).append(f'{app} ({how})')
+          for app in sorted(os.listdir(root)):
+              directory = os.path.join(root, app)
+              if not os.path.isdir(directory):
+                  continue
+              def read(name):
+                  path = os.path.join(directory, name)
+                  return open(path, encoding='utf-8', errors='replace').read() if os.path.isfile(path) else ''
+              found = re.search(r'^port:\s*(\d+)', read('umbrel-app.yml'), re.M)
+              if found:
+                  claim(found.group(1), app, 'app-proxy port')
+              for match in re.finditer(r'^export\s+APP_[A-Z0-9_]*PORT\w*="?(\d{2,5})"?', read('exports.sh'), re.M):
+                  claim(match.group(1), app, 'exports.sh')
+              for match in re.finditer(r'^\s*-\s*"?(\d{2,5}):\d{2,5}"?\s*$', read('docker-compose.yml'), re.M):
+                  claim(match.group(1), app, 'host publish')
+          print(f'checked {len(holders)} ports claimed across {len(os.listdir(root))} entries')
+          if ours in holders:
+              print(f'  - port {ours} is already taken by: ' + ', '.join(sorted(set(holders[ours]))), file=sys.stderr)
+              sys.exit(1)
+          print(f'app-proxy port {ours} is free')
+          PY
       - name: The external-node overlay must not start the bundled node
         run: |
           services=$(docker compose -f compose.yaml -f compose.external-node.yaml \

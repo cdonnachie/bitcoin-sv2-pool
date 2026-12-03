@@ -4,7 +4,7 @@ storage:
   dataRoot: data
 category: bitcoin
 name: Stratum V2 Solo Pool
-version: "2.2.5"
+version: "2.2.6"
 tagline: Solo mine to your own address with a Stratum V2 pool
 description: >-
   A solo mining pool for Stratum V2 miners such as the Bitaxe, built on the Bitcoin
@@ -38,7 +38,7 @@ dependencies:
   - bitcoin
 repo: https://github.com/cdonnachie/bitcoin-sv2-pool
 support: https://github.com/cdonnachie/bitcoin-sv2-pool/issues
-port: 8080
+port: 21333
 # umbreld falls back to getumbrel.github.io/umbrel-apps-gallery/<id>/icon.svg,
 # which does not exist for a community store ('TODO: make this work for custom
 # repos' in app-repository.ts), so the icon has to be an absolute URL. It is
@@ -96,30 +96,22 @@ defaultPassword: ""
 submitter: cdonnachie
 submission: https://github.com/cdonnachie/bitcoin-sv2-pool
 releaseNotes: >-
-  Your charts and history now say which network they came from. Switching
-  your Bitcoin Node app between mainnet, testnet4, signet or regtest used
-  to run everything into one series, so a year of real mining and an
-  afternoon of testing averaged together and a signet block counted as a
-  block found.
+  The dashboard has moved from port 8080 to 21333. The Lightning app
+  publishes 8080 for its node's REST API, so the two could not be
+  installed side by side. Open the app from your Umbrel home screen as
+  usual; only a saved bookmark needs updating. Nothing about mining
+  changes, and your miners keep connecting on the same port as before.
 
 
-  Grafana now has a Chain selector, and the dashboard keeps its history
-  separately for each network: switch away and back, and the first one is
-  exactly as you left it. History recorded before this update has no
-  network recorded and shows under "All".
+  Previous Stratum V2 Solo Pool 2.2.5 release notes:
 
 
-  The home screen widget also no longer says "Ready to mine" while mining
-  is blocked, and names the network your node is actually on.
-
-
-  Previous Stratum V2 Solo Pool 2.2.4 release notes:
-
-
-  The app now starts even when your Bitcoin Node app is still syncing,
-  instead of failing or sitting on "Starting". The dashboard says on its
-  front page why mining has not begun, and mining starts by itself once
-  your node is ready.
+  Your charts and history now say which network they came from. Grafana
+  has a Chain selector, and the dashboard keeps its history separately
+  for each network: switch away and back, and the first one is exactly as
+  you left it. The home screen widget also no longer says "Ready to mine"
+  while mining is blocked, and names the network your node is actually
+  on.
 
 
 # Lets the payout address be set from the app's settings in umbrelOS, so nobody has to

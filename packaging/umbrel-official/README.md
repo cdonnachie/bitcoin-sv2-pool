@@ -36,7 +36,7 @@ closest app in the store, is also 1.1.
 | `linux/amd64` and `linux/arm64` images | both built and published per release |
 | Data persists under `${APP_DATA_DIR}` | `data/{pool,pool-logs,dashboard,prometheus}` |
 | No host Docker socket, privileged mode, or host networking | none used |
-| `port:` unique across the store | `8080` is free; checked against all 425 apps |
+| `port:` unique across the store | `21333`; checked against every app's `port:`, every `APP_*_PORT` in an `exports.sh`, and every literal host publish in a compose file |
 
 ## Two things a reviewer will reasonably question
 
