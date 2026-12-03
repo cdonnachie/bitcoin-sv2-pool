@@ -120,3 +120,11 @@ button.secondary:hover:not(:disabled) { background: var(--line); color: var(--in
 .header-link { color: var(--signal); font-size: 12px; text-decoration: none; padding: 9px 4px; }
 .header-link:hover { text-decoration: underline; }
 code { color: var(--ink); }
+
+/* Not mining, and why. A left accent bar, matching how .miner shows its state, rather
+   than a filled colour block: this sits above the whole dashboard and must not outshout
+   the data it explains. Amber waits on its own, red needs the user to act first. */
+.gate { padding: 16px 18px; margin-bottom: 4px; border: 1px solid var(--line); border-left: 3px solid var(--amber); background: var(--panel); }
+.gate.action { border-left-color: var(--alert); }
+.gate-summary { margin: 0; color: var(--ink); font-size: 14px; }
+.gate-detail { margin: 8px 0 0; color: var(--muted); font-size: 12px; line-height: 1.55; max-width: 78ch; }

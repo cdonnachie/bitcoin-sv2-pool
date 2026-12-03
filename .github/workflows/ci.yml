@@ -77,6 +77,34 @@ jobs:
             fi
           done
           echo "compose and exports match"
+      # umbrelOS greys out Stop, Restart and Update while an app's start has not returned,
+      # and a `service_completed_successfully` dependency holds `docker compose up` open
+      # until that service exits. Gating the pool on preflight that way made a node that
+      # was merely syncing indistinguishable from a broken app, with no control left but
+      # uninstall (2.2.1). The gate lives in the pool's entrypoint instead, so this is the
+      # regression guard for a coupling that is easy to reintroduce and expensive to hit.
+      - name: The pool must not block the app's start on preflight
+        run: |
+          python3 - <<'PY'
+          import sys, yaml
+          compose = yaml.safe_load(open('packaging/umbrel/sv2-pool/docker-compose.yml'))
+          pool = compose['services']['pool']
+          waits_on = set((pool.get('depends_on') or {}).keys())
+          problems = []
+          if 'preflight' in waits_on:
+              problems.append('pool depends_on preflight; that holds `compose up` open and wedges the app')
+          entrypoint = ' '.join(pool['entrypoint'])
+          if 'until [ -f /keys/ipc.env ]' not in entrypoint:
+              problems.append('pool entrypoint no longer waits for /keys/ipc.env, so the mining gate is gone')
+          for service in ('dashboard', 'prometheus'):
+              if 'preflight' in set((compose['services'][service].get('depends_on') or {}).keys()):
+                  problems.append(f'{service} depends_on preflight; it must come up while the node is syncing')
+          if problems:
+              for problem in problems:
+                  print('  - ' + problem, file=sys.stderr)
+              sys.exit(1)
+          print('pool waits for preflight in its entrypoint, not through depends_on')
+          PY
       # Fields the official App Store never uses: icons and gallery images are hosted in
       # Umbrel's own assets repo, and no app in the store sets installSize.
       - name: Official manifest omits community-only fields

@@ -23,6 +23,14 @@
     </header>
 
     <main>
+      <!-- Shown only when the pool is not mining. The app deliberately starts and stays
+           reachable whatever the node is doing, so this is what turns a dashboard full of
+           zeroes into an answer. role="status" so a screen reader hears it appear. -->
+      <section class="gate" id="mining-gate" role="status" hidden>
+        <p class="gate-summary" id="mining-gate-summary"></p>
+        <p class="gate-detail" id="mining-gate-detail"></p>
+      </section>
+
       <section class="sync-band" aria-labelledby="sync-heading">
         <div>
           <p class="eyebrow">BITCOIN CORE</p>

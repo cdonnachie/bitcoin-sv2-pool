@@ -273,28 +273,58 @@ let the pool start when:
   is true;
 - its RPC cannot be reached, or rejects the credentials;
 - its Bitcoin Core serves no IPC schema the pool understands;
-- the chain Core reports disagrees with what the dependency exported;
+- the chain Core reports disagrees with the chain this app was started for;
 - it is still in initial block download, since mining on a tip the network has moved past
   wastes every share — **except on regtest**, see below.
 
 Every one of those is fixed in the Bitcoin Node app rather than this one, so none of them is
-treated as fatal straight away: the check logs what it is waiting for, repeats every 15
-seconds, and the pool starts by itself once the node is ready.
+treated as fatal: the check logs what it is waiting for, repeats every 15 seconds, and the
+pool starts by itself once the node is ready. A broken install — a missing
+`BITCOIN_RPC_HOST` or `BITCOIN_RPC_USER`, meaning the dependency was never wired up —
+exits immediately, because nothing about it will change by waiting.
 
-**The wait is bounded, and has to be.** The pool depends on this one-shot through
-`service_completed_successfully`, so `docker compose up` does not return until preflight
-exits, and umbrelOS disables Stop, Restart *and Update* on an app whose start is still in
-flight. A preflight that waits forever therefore does not merely delay the app, it wedges
-it: the only remaining control is uninstall. 2.2.1 did exactly that on regtest, leaving an
-app that could not be stopped or updated — the fix for which was in the update it could not
-install. After `PREFLIGHT_DEADLINE_SECONDS` (five minutes by default) it gives up and exits
-non-zero, so `compose up` fails cleanly and the app lands in a state the user can act on.
+### The app starts; mining is what waits
 
-A broken install — a missing `BITCOIN_RPC_HOST` or `BITCOIN_RPC_USER`, meaning the
-dependency was never wired up — still exits immediately.
+**Nothing blocks on preflight, and that is the whole point.** The pool used to depend on it
+through `service_completed_successfully`. That holds `docker compose up` open until
+preflight exits, and umbrelOS disables Stop, Restart *and Update* on an app whose start has
+not returned — so a node that was merely syncing was indistinguishable from a broken app,
+with no control left but uninstall. 2.2.1 did exactly that on regtest: an app that could
+not be stopped or updated, and the fix was inside the update it could not install.
 
-The general lesson is worth keeping: anything a compose dependency waits on is holding the
-app's whole lifecycle open, not just its own container.
+Capping the wait (2.2.3, `PREFLIGHT_DEADLINE_SECONDS`) was the wrong fix, and it traded one
+failure for another: a genuine first mainnet sync takes hours, so a five-minute cap turns
+an ordinary first run into a failed start. The dependency is gone instead:
+
+- `preflight` still gates mining, and now waits indefinitely, because nothing is waiting
+  on it;
+- the pool polls for the `ipc.env` preflight writes, so the gate is the same but it is the
+  pool's own container that waits, not the app's lifecycle;
+- every other service starts regardless — above all the dashboard, which is where the
+  user finds out what is being waited for;
+- preflight also writes `preflight.json`, which the dashboard reads to explain itself. It
+  has no mount of the node's data directory and so cannot test the IPC socket for itself,
+  which is the single most likely reason a new install is not mining.
+
+So the app is always startable, always reachable, and says on its front page why it is not
+mining. The general lesson is worth keeping: anything a compose dependency waits on holds
+the app's whole lifecycle open, not just its own container — and on umbrelOS an app whose
+start never returns cannot be stopped, restarted or updated.
+
+### A chain switched under a running app
+
+`APP_BITCOIN_NETWORK` is read from the Bitcoin Node app's own `data/app/settings.json` when
+*this* app's compose file is rendered, and umbreld restarts dependent apps only for a
+storage move — `getDependentAppsInStopOrder()` has no other caller. Nothing restarts this
+app when that setting changes, so switching network in the Bitcoin Node app leaves this one
+configured for the old chain until it is restarted by hand.
+
+That is **not** fixed by following the node automatically, and deliberately so: the payout
+address is chain-specific, so an app that quietly followed the node onto mainnet would mine
+to a `tb1` address and the reward could never be spent. Both preflight and the dashboard
+therefore refuse to mine, name both chains, and say to restart this app after checking the
+payout address is valid on the new one. Restarting the *Bitcoin Node* app does nothing for
+it, which is what the message used to advise.
 
 Initial block download is not waited for on **regtest**. Core reports
 `initialblockdownload` until the chain has blocks, and a fresh regtest has none until
@@ -312,9 +342,8 @@ on and letting the Bitcoin Node app restart is picked up without restarting this
 is verified, as are the stale-socket and missing-socket cases, against real unix sockets on
 Linux.
 
-Note what this cannot cover: `preflight` is a one-shot gating the pool through
-`service_completed_successfully`, so if the node dies *after* it has passed, Compose does
-not re-run it and the pool simply restarts in a loop. The pool's log says
+Note what this cannot cover: `preflight` is a one-shot, so if the node dies *after* it has
+passed, nothing re-runs it and the pool simply restarts in a loop. The pool's log says
 `CannotConnectToUnixSocket(..., "Connection refused")` in that case, which means the same
 thing — look at the Bitcoin Node app, not at this one. Restarting this app re-runs the
 check and gives the longer explanation.

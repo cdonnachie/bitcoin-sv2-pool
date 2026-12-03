@@ -386,6 +386,98 @@ async function capture(name, operation) {
   }
 }
 
+// Core's own name for a chain is not the name the Bitcoin Node app exports for it.
+const CORE_CHAIN_NAMES = {
+  main: "mainnet",
+  test: "testnet",
+  testnet4: "testnet4",
+  signet: "signet",
+  regtest: "regtest",
+};
+
+const preflightStatusFile = process.env.DASHBOARD_PREFLIGHT_STATUS || null;
+
+async function preflightStatus() {
+  if (!preflightStatusFile) return null;
+  try {
+    return JSON.parse(await fs.readFile(preflightStatusFile, "utf8"));
+  } catch {
+    // Missing before preflight's first pass, and on a stack that runs no preflight at all.
+    // Neither is an error worth surfacing.
+    return null;
+  }
+}
+
+// Why the pool is not mining, in the order that matters. The dashboard stays up whatever
+// the answer: an app that will not start is an app whose status page you cannot read, and
+// every reason here is fixed somewhere else -- in the Bitcoin Node app, or in this app's
+// settings -- so the one thing this page must do is say which.
+async function miningGate(blockchain) {
+  if (!blockchain) {
+    return {
+      available: false,
+      severity: "wait",
+      summary: "Cannot reach Bitcoin Core",
+      detail: "The Bitcoin Node app may be starting, restarting or stopped. This clears on its own once it answers.",
+    };
+  }
+
+  // Checked before sync, because it is the one case where mining would be actively harmful
+  // rather than merely futile. The chain is fixed when this app's containers are created,
+  // from the Bitcoin Node app's own network setting, and umbrelOS restarts dependents only
+  // for a storage move -- never for a settings change. So the two really can diverge.
+  const coreChain = CORE_CHAIN_NAMES[blockchain.chain] || blockchain.chain;
+  if (coreChain !== networkName) {
+    return {
+      available: false,
+      severity: "action",
+      summary: `Your Bitcoin Node app is on ${coreChain}, but this app started on ${networkName}`,
+      detail:
+        `Restart this app to follow the change. Check your payout address first: it has to be valid on ${coreChain}, ` +
+        "and an address for the wrong chain can never be spent. Mining waits rather than pay a block to an unusable address.",
+    };
+  }
+
+  // regtest reports initialblockdownload until something mines the first block, which is
+  // this pool's job, so waiting there would deadlock on work only the pool can do.
+  if (blockchain.initialblockdownload && networkName !== "regtest") {
+    const progress = (Number(blockchain.verificationprogress || 0) * 100).toFixed(2);
+    return {
+      available: false,
+      severity: "wait",
+      summary: `Bitcoin Core is still syncing -- ${progress}%`,
+      detail:
+        `Block ${blockchain.blocks} of about ${blockchain.headers}. Mining on a tip the network has moved past would ` +
+        "waste every share, so the pool waits. It starts by itself when the sync finishes; there is nothing to do here.",
+    };
+  }
+
+  // Anything left is something only preflight can see: the dashboard has no mount of the
+  // node's data directory, so it cannot test the IPC socket itself.
+  const preflight = await preflightStatus();
+  if (!preflight) {
+    return {
+      available: false,
+      severity: "wait",
+      summary: "Checking your Bitcoin Node app",
+      detail: "The first check has not reported yet. This is normal for a few seconds after a start.",
+    };
+  }
+  if (preflight.state !== "ready") {
+    return {
+      available: false,
+      // Preflight reports what only it can see: the IPC mining interface switched off,
+      // an unsupported Core version, a socket nothing listens on. All need a change in
+      // the Bitcoin Node app, so none of them clear on their own.
+      severity: "action",
+      summary: preflight.summary || "Waiting for your Bitcoin Node app",
+      detail: preflight.detail || "",
+    };
+  }
+
+  return { available: true, severity: "ok", summary: "Mining", detail: "" };
+}
+
 async function status() {
   const [blockchain, mining, reward, network, pool, health, bitaxes, shares] = await Promise.all([
     capture("Bitcoin Core blockchain", () => bitcoinRpc("getblockchaininfo")),
@@ -401,6 +493,9 @@ async function status() {
   const results = [blockchain, mining, reward, network, pool, health, bitaxes, shares];
   return {
     chain: networkName,
+    // Whether the pool can mine at all, and if not, why. Everything below describes the
+    // pool; this describes whether any of it is running.
+    miningGate: await miningGate(blockchain.value || null),
     authorityPublicKey,
     // What a miner has to be pointed at. The host is only known when something tells the
     // dashboard (on Umbrel, the device's own domain name); otherwise the page falls back

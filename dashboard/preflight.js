@@ -7,17 +7,26 @@
 //      directory" in the pool's log;
 //   2. it derives the IPC schema version from the running node instead of pinning it, so
 //      changing Bitcoin Core version in that app cannot silently break template requests;
-//   3. it will not let the pool start while the node is in initial block download, since
-//      a pool built on a stale tip mines blocks the network has already moved past.
+//   3. it holds the pool back while the node is in initial block download, since a pool
+//      built on a stale tip mines blocks the network has already moved past.
 //
 // Every one of those is fixed in the Bitcoin Node app rather than in this one, so none of
-// them is treated as fatal straight away: the check waits and says what it is waiting for,
-// and the pool starts by itself once the node is ready. The wait is bounded, though. The
-// pool depends on this one-shot completing, so `docker compose up` blocks until it exits,
-// and umbrelOS disables Stop, Restart and Update on an app whose start has not returned.
-// An unbounded wait therefore wedges the app rather than merely delaying it.
+// them is treated as fatal: the check waits, says what it is waiting for, and the pool
+// starts by itself once the node is ready.
 //
-// On success it writes the derived settings to a file the pool sources at start.
+// The wait is unbounded, and that is safe only because nothing blocks on it. Earlier the
+// pool depended on this one-shot through `service_completed_successfully`, so `docker
+// compose up` could not return until it exited -- and umbrelOS disables Stop, Restart and
+// Update on an app whose start is still in flight. That made a long wait indistinguishable
+// from a broken app. Capping the wait was the wrong fix: a node doing a genuine first
+// mainnet sync needs hours, and a cap turns that into a failed start. So the dependency is
+// gone instead. The pool polls for the file written below, which keeps the gate without
+// holding the app's lifecycle open, and every other service starts regardless -- including
+// the dashboard, which is where the user finds out what this is waiting for.
+//
+// On success it writes the derived settings to a file the pool sources at start. On every
+// pass it also writes a status file the dashboard reads, so the reason is visible in the
+// UI and not only in a log nobody thinks to open.
 
 const fs = require("node:fs/promises");
 const http = require("node:http");
@@ -48,13 +57,11 @@ const dataMount = process.env.BITCOIN_DATA_MOUNT || "/bitcoin";
 const socketPath = path.join(dataMount, process.env.BITCOIN_IPC_SOCKET_RELATIVE_PATH || "node.sock");
 const outputFile = process.env.PREFLIGHT_OUTPUT || "/keys/ipc.env";
 const retrySeconds = Number(process.env.PREFLIGHT_RETRY_SECONDS || 15);
-// The pool waits on this one-shot through `service_completed_successfully`, so
-// `docker compose up` does not return until it exits -- and umbrelOS disables every
-// control on an app whose start is still in flight. Waiting indefinitely therefore wedges
-// the app: no Stop, no Restart, no Update, nothing but a reinstall. Give up after this
-// long instead, so a node that is never going to be ready leaves the app merely failed,
-// which is a state the user can act on.
-const deadlineSeconds = Number(process.env.PREFLIGHT_DEADLINE_SECONDS || 300);
+// Read by the dashboard, which has no mount of the node's data directory and so cannot
+// see the socket for itself. Without this it could report a sync in progress but never
+// "the IPC mining interface is off", which is the single most likely reason a new install
+// is not mining.
+const statusFile = process.env.PREFLIGHT_STATUS || "/keys/preflight.json";
 
 const rpcHost = required("BITCOIN_RPC_HOST");
 const rpcPort = Number(process.env.BITCOIN_RPC_PORT || 8332);
@@ -156,14 +163,19 @@ async function check() {
     };
   }
 
-  // The chain the node is actually on decides which payout addresses are valid, so a
-  // disagreement with what the dependency exported is worth waiting out.
+  // The chain the node is actually on decides which payout addresses are valid, so this
+  // disagreement is never mined through. It is not transient: BITCOIN_NETWORK is fixed
+  // when this app's containers are created, from the Bitcoin Node app's network setting,
+  // and umbrelOS restarts dependents only for a storage move -- never for a settings
+  // change. So switching network there leaves this app on the old chain until it is
+  // restarted, and restarting the Bitcoin Node app does nothing for it.
   const coreChain = CORE_CHAIN_NAMES[chainInfo.chain];
   if (coreChain && coreChain !== network) {
     return {
       blocked:
-        `The Bitcoin Node app reports the '${network}' chain but Bitcoin Core is running '${coreChain}'.\n` +
-        "  Restart the Bitcoin Node app so the two agree.",
+        `This app was started for the '${network}' chain but Bitcoin Core is now running '${coreChain}'.\n` +
+        `  Restart THIS app to follow the change, after checking your payout address is valid on '${coreChain}':\n` +
+        "  an address for the wrong chain can never be spent, so mining waits rather than pay a block into one.",
     };
   }
 
@@ -220,10 +232,26 @@ async function check() {
 
 const sleep = (seconds) => new Promise((resolve) => setTimeout(resolve, seconds * 1000));
 
+// Best-effort: the status file is how the dashboard explains itself, but it is never worth
+// failing the gate over. A read-only or full volume should not stop the pool from starting.
+async function writeStatus(status) {
+  try {
+    await fs.mkdir(path.dirname(statusFile), { recursive: true });
+    await fs.writeFile(statusFile, JSON.stringify({ ...status, chain: network, updatedAt: new Date().toISOString() }));
+  } catch (error) {
+    console.error(`Preflight: could not write ${statusFile} -- ${error.message}. Continuing.`);
+  }
+}
+
 async function main() {
   let lastBlocked = null;
   let attempts = 0;
-  const giveUpAt = Date.now() + deadlineSeconds * 1000;
+
+  // A stale ipc.env from the previous run would let the pool start immediately on whatever
+  // chain was current then. The node's chain can change while this app is stopped -- the
+  // Bitcoin Node app's network is its own setting, and nothing restarts this app when it
+  // changes -- so last boot's answer is not evidence about this boot.
+  await fs.rm(outputFile, { force: true }).catch(() => {});
 
   for (;;) {
     const result = await check();
@@ -240,12 +268,26 @@ async function main() {
           "",
         ].join("\n"),
       );
+      await writeStatus({ state: "ready", core: result.coreName, ipcSchema: result.major });
       console.log(
         `Preflight: Bitcoin Core ${result.coreName} on ${network}, IPC schema v${result.major}, ` +
           `socket ${socketPath}, block ${result.blocks}. Starting the pool.`,
       );
       return;
     }
+
+    await writeStatus({
+      state: "waiting",
+      // The first line is the headline; the rest is the instruction. The dashboard shows
+      // both, so keep them separable here rather than re-splitting the prose there.
+      summary: result.blocked.split("\n")[0],
+      detail: result.blocked
+        .split("\n")
+        .slice(1)
+        .map((line) => line.trim())
+        .filter(Boolean)
+        .join(" "),
+    });
 
     // Say it once, then only when the reason changes, so a long sync does not bury the
     // log. The periodic repeat keeps a stalled app from looking silently dead.
@@ -256,15 +298,6 @@ async function main() {
       attempts = 0;
     } else if (attempts % Math.max(1, Math.round(240 / retrySeconds)) === 0) {
       console.error(`Preflight: still waiting -- ${result.blocked.split("\n")[0]}`);
-    }
-
-    if (Date.now() + retrySeconds * 1000 >= giveUpAt) {
-      console.error(
-        `Preflight: giving up after ${deadlineSeconds >= 120 ? Math.round(deadlineSeconds / 60) + " minutes" : deadlineSeconds + " seconds"}.\n` +
-          "  The app is left stopped rather than stuck starting, because umbrelOS cannot offer Stop,\n" +
-          "  Restart or Update while a start is still running. Fix the cause above and start the app again.",
-      );
-      process.exit(1);
     }
 
     await sleep(retrySeconds);

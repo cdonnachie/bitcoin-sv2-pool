@@ -227,6 +227,25 @@ function renderTarget(mining, blockchain, channels, chain, totals) {
   text("block-target-detail", detail);
 }
 
+// The pool is not always mining, and when it is not, this page's job is to say why and
+// where to fix it rather than show a screen of zeroes and leave the user guessing. Every
+// reason is resolved elsewhere -- in the Bitcoin Node app, or this app's settings -- which
+// is exactly why the dashboard has to stay up and explain itself.
+function renderGate(gate) {
+  const banner = document.getElementById("mining-gate");
+  if (!banner) return;
+  if (!gate || gate.available) {
+    banner.hidden = true;
+    return;
+  }
+  text("mining-gate-summary", gate.summary || "Mining has not started");
+  text("mining-gate-detail", gate.detail || "");
+  const detail = document.getElementById("mining-gate-detail");
+  if (detail) detail.hidden = !gate.detail;
+  banner.classList.toggle("action", gate.severity === "action");
+  banner.hidden = false;
+}
+
 function render(status) {
   const blockchain = status.blockchain || { verificationprogress: 0, initialblockdownload: true, blocks: 0, headers: 0, size_on_disk: 0, difficulty: 0 };
   const network = status.network || { connections: 0, networkactive: false };
@@ -259,6 +278,7 @@ function render(status) {
   text("updated-at", `Updated ${new Date(updatedAt).toLocaleTimeString()}`);
   renderTarget(status.mining, blockchain, shares.channels || [], status.chain, shares.totals);
   renderReward(status.reward, status.price, status.chain);
+  renderGate(status.miningGate);
   renderConnect(status);
   renderGrafana(status);
   const target = Number(status.mining?.next?.difficulty ?? status.mining?.difficulty) || 0;

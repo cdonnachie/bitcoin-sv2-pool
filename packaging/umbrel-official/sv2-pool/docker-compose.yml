@@ -82,9 +82,14 @@ services:
     image: stratumv2/pool_sv2@sha256:bd694b5f9263171b587e2598a85d3b3b2d7bb35b14d4353ba13ad003d4076332
     restart: unless-stopped
     depends_on:
+      # keygen only, and deliberately not preflight. A `service_completed_successfully`
+      # dependency holds `docker compose up` open until that service exits, and umbrelOS
+      # greys out Stop, Restart and Update on an app whose start has not returned -- so
+      # gating the pool that way made a node still syncing indistinguishable from a broken
+      # app, with no control left but uninstall. keygen stays because it writes a key pair
+      # in under a second and cannot wait on anything external. The node is waited for in
+      # the entrypoint below instead, which keeps the gate without holding the lifecycle.
       keygen:
-        condition: service_completed_successfully
-      preflight:
         condition: service_completed_successfully
     environment:
       <<: *payout
@@ -115,6 +120,16 @@ services:
         # would be evaluated before keygen has had a chance to create it.
         . /keys/pool.env
         export POOL__AUTHORITY_PUBLIC_KEY POOL__AUTHORITY_SECRET_KEY
+        # Preflight writes this file once the node can actually serve templates, and
+        # removes a stale one at start, so its presence is the go-ahead. Waiting for it here
+        # rather than through depends_on is what lets the rest of the app come up while the
+        # node is still syncing: this container is running, the dashboard is reachable and
+        # says what is being waited for, and mining begins by itself when it clears.
+        if [ ! -f /keys/ipc.env ]; then
+          echo "Waiting for the Bitcoin Node app to be ready to serve block templates." >&2
+          echo "The dashboard says what is being waited for. Mining starts by itself; nothing to do here." >&2
+          until [ -f /keys/ipc.env ]; do sleep 5; done
+        fi
         # The chain and the IPC schema version, as preflight read them from the node
         # itself. SRI derives the socket path from the network: /bitcoin/node.sock on
         # mainnet, /bitcoin/testnet4/node.sock on testnet4, matching Core's own layout.
@@ -236,6 +251,10 @@ services:
       DASHBOARD_PROMETHEUS_URL: http://sv2-pool_prometheus_1:9090
       DASHBOARD_POOL_LOG: /var/log/pool/pool.log
       DASHBOARD_POOL_KEY_FILE: /run/pool-keys/pool.env
+      # Preflight's verdict, so the dashboard can say why mining has not started. The
+      # dashboard has no mount of the node's data directory and so cannot see the IPC
+      # socket itself, which is the most common reason a new install is not mining.
+      DASHBOARD_PREFLIGHT_STATUS: /run/pool-keys/preflight.json
       DASHBOARD_FIAT: USD
       # umbrelOS already puts the app behind its own sign-in, so the dashboard's own
       # password is off by default here. Set this to "on" to require a second sign-in.
