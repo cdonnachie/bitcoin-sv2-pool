@@ -263,7 +263,14 @@ function render(status) {
   const sync = Math.min(1, Number(blockchain.verificationprogress) || 0);
   const syncing = blockchain.initialblockdownload;
   text("sync-percent", `${(sync * 100).toFixed(3)}%`);
-  text("sync-detail", syncing ? "Initial block download in progress" : "Fully synchronized and ready to mine");
+  // "ready to mine" is a claim about the pool, not the chain, so it is only true when
+  // nothing else is holding mining back. A synced node whose chain this app was not
+  // started for is fully synchronized and still not mining, and the banner above says so.
+  const mining = !status.miningGate || status.miningGate.available;
+  text(
+    "sync-detail",
+    syncing ? "Initial block download in progress" : mining ? "Fully synchronized and ready to mine" : "Fully synchronized",
+  );
   byId("sync-progress").style.width = `${Math.max(sync * 100, 0.4)}%`;
   text("pool-clients", pool.total_clients);
   text("pool-channels", `${pool.total_channels} channels`);
